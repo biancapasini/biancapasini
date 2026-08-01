@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta name="design_doc_mode" content="canvas" />
+<title>mirr.to — Frontend · Ready to Dev</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500;1,6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<meta name="ext-resource-dependency" content="ios-frame.jsx" data-resource-id="r_ios" />
+<meta name="ext-resource-dependency" content="mirr-data.jsx" data-resource-id="r_data" />
+<meta name="ext-resource-dependency" content="mirr-atoms.jsx" data-resource-id="r_atoms" />
+<meta name="ext-resource-dependency" content="handoff-canvas.jsx" data-resource-id="r_canvas" />
+<meta name="ext-resource-dependency" content="assets/mirr-illustration.png" data-resource-id="r_illu" />
+<meta name="ext-resource-dependency" content="assets/coach-badge.svg" data-resource-id="r_badge" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    color: #1A1814;
+    background: #E7E1D6;
+  }
+  .mono { font-family: "IBM Plex Mono", monospace; }
+  .serif { font-family: "Newsreader", Georgia, serif; }
+  .noscroll::-webkit-scrollbar { width: 0; height: 0; }
+  .noscroll { scrollbar-width: none; }
+  /* keep device screens from showing inner scrollbars in static artboards */
+  .ab-device ::-webkit-scrollbar { width: 0; height: 0; }
+  .ab-device * { scrollbar-width: none; }
+
+  @keyframes mirrSpin { to { transform: rotate(360deg); } }
+  @keyframes mirrPulseDot { 0%,100% { transform: scale(1); opacity:1; } 50% { transform: scale(1.6); opacity:.4; } }
+  @keyframes mirrBreathe { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+  @keyframes mirrScaleIn { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+</style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <template id="__bundler_thumbnail">
+    <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+      <rect width="400" height="400" fill="#F5A623"/>
+      <text x="200" y="232" font-family="Georgia, serif" font-size="120" font-weight="700" fill="#1A1814" text-anchor="middle">m<tspan>i</tspan>r<tspan>r</tspan></text>
+    </svg>
+  </template>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <script>
+    window.asset = (p) => {
+      if (window.__resources && window.__resources.r_illu && p.indexOf('mirr-illustration') !== -1) return window.__resources.r_illu;
+      if (window.__resources && window.__resources.r_badge && p.indexOf('coach-badge') !== -1) return window.__resources.r_badge;
+      return p + (window.location.search || '');
+    };
+    (async () => {
+      const q = window.location.search || '';
+      const files = [
+        ['ios-frame.jsx','r_ios'], ['mirr-data.jsx','r_data'], ['mirr-atoms.jsx','r_atoms'], ['handoff-canvas.jsx','r_canvas']
+      ];
+      for (const [f, id] of files) {
+        try {
+          const url = (window.__resources && window.__resources[id]) ? window.__resources[id] : (f + q);
+          const code = await (await fetch(url)).text();
+          const out = Babel.transform(code, { presets: ['react'], filename: f }).code;
+          const el = document.createElement('script');
+          el.textContent = out + '\n//# sourceURL=' + f;
+          document.body.appendChild(el);
+        } catch (e) { console.error('Failed to load ' + f, e); }
+      }
+    })();
+  </script>
+</body>
+</html>

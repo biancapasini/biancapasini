@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>mirr — Home (Dark Refresh)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400..800&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    /* ── 4 explicit dark surface levels — depth via luminance + border, no shadows ── */
+    --l0: #14110B;         /* true background */
+    --l1: #1E1A12;         /* elevated card surface */
+    --l2: #2A2417;         /* secondary elevated surface */
+    --l3: #342C1D;         /* overlay layer */
+    --b1: rgba(255,222,166,.08);
+    --b2: rgba(255,222,166,.12);
+    --b3: rgba(255,222,166,.17);
+    /* accent + ink */
+    --amber: #F5A623;
+    --amber-soft: #FFC85C;
+    --ink: #F4EEE1;
+    --ink-mute: #B8AF9D;
+    --ink-faint: #A29885;
+    /* mood (muted for dark) */
+    --calm: #7FB98A;
+    --tense: #F5A623;
+    --heavy: #E88872;
+    --flow: #B39AD0;
+    --serif: 'Syne', system-ui, sans-serif;
+    --mono: 'DM Mono', 'IBM Plex Mono', monospace;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #0B0A07;
+    font-family: var(--serif);
+    color: var(--ink);
+    display: grid; place-items: center;
+    overflow: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* phone frame (402×874) scaled to fit */
+  #stage { width: 402px; height: 874px; transform-origin: center; }
+  #frame {
+    width: 100%; height: 100%; position: relative; overflow: hidden;
+    background: var(--l0);
+    border-radius: 46px;
+    border: 1px solid var(--b1);
+  }
+
+  /* status bar */
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 54px; z-index: 30;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 30px; padding-top: 14px;
+    font-family: var(--mono); font-size: 15px; color: var(--ink);
+    pointer-events: none;
+  }
+  .statusbar .dyn { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); width: 116px; height: 32px; background: #000; border-radius: 20px; }
+  .sb-icons { display: flex; gap: 6px; align-items: center; }
+  .sb-icons svg { display: block; }
+
+  /* scroll region */
+  #scroll {
+    position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden;
+    padding: 58px 20px 108px;
+    scrollbar-width: none;
+  }
+  #scroll::-webkit-scrollbar { display: none; }
+
+  /* ── header ── */
+  .eyebrow {
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: 1.5px;
+    color: var(--ink-mute); text-transform: uppercase; display: flex; align-items: center; gap: 8px;
+  }
+  .eyebrow .live { display: inline-flex; align-items: center; gap: 6px; color: var(--amber-soft); }
+  .eyebrow .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--heavy); animation: pulse 1.6s ease-in-out infinite; }
+  #headline {
+    font-family: var(--serif); font-size: 40px; line-height: 1.02; letter-spacing: -1px;
+    margin-top: 14px; font-variation-settings: 'wght' 520;
+    transition: font-variation-settings .15s linear;
+    text-wrap: balance;
+  }
+  #headline em { font-style: normal; color: var(--amber); }
+  .sub { font-size: 15px; line-height: 1.5; color: var(--ink-mute); margin-top: 12px; max-width: 320px; font-variation-settings: 'wght' 430; }
+
+  /* ── check-in row ── */
+  .checkin { display: flex; gap: 10px; margin-top: 20px; }
+  .btn-primary {
+    flex: 1; border: none; cursor: pointer; border-radius: 16px; padding: 15px;
+    background: var(--amber); color: #201603; font-family: var(--serif); font-weight: 700; font-size: 15.5px;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+    transition: transform .12s ease, background .2s ease;
+  }
+  .btn-primary:active { transform: scale(.97); }
+  #logBtn {
+    width: 62px; flex-shrink: 0; border: 1px solid var(--b2); cursor: pointer; border-radius: 16px;
+    background: var(--l1); color: var(--ink); display: grid; place-items: center; position: relative; overflow: hidden;
+    transition: background .25s ease, border-color .25s ease;
+  }
+  #logBtn.logged { background: rgba(127,185,138,.16); border-color: rgba(127,185,138,.5); }
+  #logBtn .ic { transition: transform .3s cubic-bezier(.3,1.4,.5,1), opacity .2s; }
+  #logBtn.logged .ic.heart { transform: scale(0); opacity: 0; position: absolute; }
+  #logBtn .ic.check { transform: scale(0); opacity: 0; position: absolute; color: var(--calm); }
+  #logBtn.logged .ic.check { transform: scale(1); opacity: 1; }
+  .log-ripple { position: absolute; inset: 0; border-radius: 16px; background: radial-gradient(circle, rgba(127,185,138,.5), transparent 60%); opacity: 0; pointer-events: none; }
+  #logBtn.logged .log-ripple { animation: ripple .6s ease-out; }
+
+  /* section label */
+  .slabel {
+    font-family: var(--mono); font-size: 11px; letter-spacing: 1.4px; text-transform: uppercase; color: var(--ink-faint);
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .slabel button { border: none; background: transparent; color: var(--amber); font-family: var(--serif); font-weight: 600; font-size: 12.5px; cursor: pointer; display: inline-flex; align-items: center; gap: 3px; letter-spacing: 0; text-transform: none; }
+
+  /* ── primary energy curve (the anchor) ── */
+  .curve-card {
+    margin-top: 12px; background: var(--l1); border: 1px solid var(--b1); border-radius: 24px;
+    padding: 18px 16px 14px; overflow: hidden; position: relative;
+  }
+  .curve-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+  .curve-now-val { font-family: var(--mono); }
+  .curve-now-val b { font-size: 30px; font-weight: 500; color: var(--ink); letter-spacing: -1px; }
+  .curve-now-val span { font-size: 12.5px; color: var(--ink-mute); margin-left: 6px; }
+  .curve-state { font-family: var(--mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase; color: var(--tense); border: 1px solid rgba(245,166,35,.35); border-radius: 999px; padding: 4px 10px; }
+  svg.curve { width: 100%; height: auto; display: block; overflow: visible; }
+  .axis { display: flex; justify-content: space-between; margin-top: 2px; padding: 0 2px; }
+  .axis span { font-family: var(--mono); font-size: 10px; color: var(--ink-faint); }
+  .axis span.now { color: var(--amber); }
+
+  /* ── bento grid of secondary metrics ── */
+  .bento { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+  .cell {
+    background: var(--l1); border: 1px solid var(--b1); border-radius: 20px; padding: 15px 15px;
+  }
+  .cell .clabel { font-family: var(--mono); font-size: 10.5px; letter-spacing: .8px; text-transform: uppercase; color: var(--ink-mute); display: flex; align-items: center; gap: 7px; }
+  .cell .cval { font-family: var(--mono); font-size: 30px; font-weight: 500; letter-spacing: -1px; margin-top: 10px; line-height: 1; }
+  .cell .cval .u { font-size: 13px; color: var(--ink-mute); margin-left: 4px; letter-spacing: 0; }
+  .cell .csub { font-size: 12.5px; color: var(--ink-mute); margin-top: 6px; font-variation-settings: 'wght' 450; }
+  .cell.up .cval { color: var(--calm); }
+  .cell.warn .cval { color: var(--amber-soft); }
+  .chip-mini { display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 999px; }
+  .icbox { width: 30px; height: 30px; border-radius: 9px; background: var(--l2); border: 1px solid var(--b2); display: grid; place-items: center; }
+
+  /* next-up strip */
+  .nextup {
+    margin-top: 12px; background: var(--l1); border: 1px solid var(--b1); border-left: 3px solid var(--heavy);
+    border-radius: 16px; padding: 13px 15px; display: flex; align-items: center; gap: 12px; cursor: pointer;
+  }
+  .nextup .t { flex: 1; }
+  .nextup .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: 1px; color: var(--heavy); text-transform: uppercase; }
+  .nextup .n { font-size: 15px; font-weight: 700; margin-top: 2px; }
+  .nextup .m { font-size: 12.5px; color: var(--ink-mute); }
+
+  /* ── bottom nav (thumb zone) ── */
+  .nav {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 25; height: 92px;
+    background: linear-gradient(180deg, rgba(20,17,11,0) 0%, var(--l0) 42%);
+    display: flex; align-items: flex-start; justify-content: space-around; padding: 18px 18px 0;
+  }
+  .nav .tab { border: none; background: transparent; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 5px; color: var(--ink-faint); position: relative; padding: 4px 12px; }
+  .nav .tab.on { color: var(--amber); }
+  .nav .tab span { font-family: var(--serif); font-weight: 700; font-size: 10.5px; color: var(--ink-faint); }
+  .nav .tab.on span { color: var(--ink); }
+  .nav .tab.on::after { content: ''; position: absolute; bottom: -2px; width: 5px; height: 5px; border-radius: 50%; background: var(--amber); }
+
+  /* ── bottom sheet (overlay layer L3) ── */
+  #scrim { position: absolute; inset: 0; z-index: 40; background: rgba(8,7,4,.6); opacity: 0; pointer-events: none; transition: opacity .3s ease; }
+  #scrim.open { opacity: 1; pointer-events: auto; }
+  #sheet {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 41;
+    background: var(--l3); border-top: 1px solid var(--b3); border-radius: 30px 30px 46px 46px;
+    padding: 12px 20px 30px; transform: translateY(102%); transition: transform .34s cubic-bezier(.2,.8,.25,1);
+    max-height: 78%; overflow-y: auto; scrollbar-width: none;
+  }
+  #sheet::-webkit-scrollbar { display: none; }
+  #sheet.open { transform: translateY(0); }
+  .grab { width: 40px; height: 4px; border-radius: 999px; background: var(--b3); margin: 4px auto 16px; }
+  #sheet h3 { font-family: var(--serif); font-weight: 800; font-size: 24px; letter-spacing: -.5px; }
+  #sheet .shead { display: flex; align-items: center; justify-content: space-between; }
+  #sheet .close { border: none; background: var(--l2); color: var(--ink-mute); width: 34px; height: 34px; border-radius: 50%; cursor: pointer; display: grid; place-items: center; }
+  .filters { display: flex; gap: 8px; margin: 16px 0 6px; }
+  .filters button {
+    border: 1px solid var(--b2); background: var(--l2); color: var(--ink-mute); cursor: pointer;
+    font-family: var(--serif); font-weight: 700; font-size: 13px; padding: 8px 15px; border-radius: 999px; transition: all .15s;
+  }
+  .filters button.on { background: var(--amber); color: #201603; border-color: var(--amber); }
+  .event { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-top: 1px solid var(--b1); }
+  .event:first-of-type { border-top: none; }
+  .event .time { font-family: var(--mono); font-size: 12.5px; color: var(--ink-mute); width: 46px; flex-shrink: 0; }
+  .event .swatch { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .event .et { flex: 1; }
+  .event .et .n { font-size: 15px; font-weight: 700; }
+  .event .et .f { font-size: 12.5px; color: var(--ink-mute); margin-top: 1px; }
+  .event .delta { font-family: var(--mono); font-size: 13px; font-weight: 500; }
+
+  @keyframes pulse { 0%,100% { opacity: 1; transform: scale(1); } 50% { opacity: .4; transform: scale(1.5); } }
+  @keyframes ripple { from { opacity: 1; transform: scale(.4); } to { opacity: 0; transform: scale(1.6); } }
+  @keyframes nowpulse { 0%,100% { r: 5; opacity: 1; } 50% { r: 7; opacity: .75; } }
+  @keyframes glowpulse { 0%,100% { opacity: .5; } 50% { opacity: .9; } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="frame">
+      <div class="statusbar">
+        <span>13:25</span>
+        <span class="dyn"></span>
+        <span class="sb-icons">
+          <svg width="17" height="12" viewBox="0 0 17 12" fill="var(--ink)"><rect x="0" y="7" width="3" height="5" rx="1"/><rect x="4.5" y="4.5" width="3" height="7.5" rx="1"/><rect x="9" y="2" width="3" height="10" rx="1"/><rect x="13.5" y="0" width="3" height="12" rx="1"/></svg>
+          <svg width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="var(--ink)" stroke-width="1.4"><path d="M1 4.5C3 2.5 5.3 1.5 8 1.5s5 1 7 3M3.3 7C4.6 5.8 6.2 5.2 8 5.2s3.4.6 4.7 1.8M6 9.4c.6-.5 1.3-.7 2-.7s1.4.2 2 .7" stroke-linecap="round"/></svg>
+          <svg width="25" height="12" viewBox="0 0 25 12" fill="var(--ink)"><rect x="1" y="1" width="20" height="10" rx="3" fill="none" stroke="var(--ink)" stroke-opacity=".5"/><rect x="3" y="3" width="15" height="6" rx="1.5"/><rect x="22.5" y="4" width="1.8" height="4" rx="1"/></svg>
+        </span>
+      </div>
+
+      <div id="scroll">
+        <!-- header -->
+        <div class="eyebrow">
+          <span>Tuesday · 13:25</span>
+          <span class="live"><span class="dot"></span> LIVE · APPLE WATCH</span>
+        </div>
+        <h1 id="headline">You seem <em>on edge</em>.</h1>
+        <p class="sub">Bracing since the CFO call — and your board meeting is in 35 minutes. Your body's getting ahead of you.</p>
+
+        <!-- check-in -->
+        <div class="checkin">
+          <button class="btn-primary" id="talkBtn">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#201603" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.5 8.5 0 0 1-12 7.7L3 21l1.8-6A8.5 8.5 0 1 1 21 11.5Z"/></svg>
+            Talk it through
+          </button>
+          <button id="logBtn" aria-label="Log this moment">
+            <span class="log-ripple"></span>
+            <svg class="ic heart" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-9.5A3.5 3.5 0 0 1 12 8a3.5 3.5 0 0 1 7 2.5C19 15.4 12 20 12 20Z"/></svg>
+            <svg class="ic check" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17 19 6.5"/></svg>
+          </button>
+        </div>
+
+        <!-- primary energy curve -->
+        <div style="margin-top:26px" class="slabel">
+          <span>Your day's energy</span>
+          <button id="openSheet">Details ›</button>
+        </div>
+        <div class="curve-card">
+          <div class="curve-head">
+            <div class="curve-now-val"><b>44</b><span>of 100 · now</span></div>
+            <span class="curve-state">Alert</span>
+          </div>
+          <svg class="curve" viewBox="0 0 340 172" id="curveSvg"></svg>
+          <div class="axis">
+            <span>06</span><span>09</span><span class="now">now</span><span>14</span><span>16</span><span>20</span>
+          </div>
+        </div>
+
+        <!-- bento grid -->
+        <div style="margin-top:24px" class="slabel"><span>Your signals</span></div>
+        <div class="bento">
+          <div class="cell warn">
+            <div class="clabel"><span class="icbox"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--amber)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h3.5l2-6 3.5 12 2.5-7 1.5 3H21"/></svg></span> HRV</div>
+            <div class="cval">58<span class="u">ms</span></div>
+            <div class="csub">−6 vs your baseline</div>
+          </div>
+          <div class="cell up">
+            <div class="clabel"><span class="icbox"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--calm)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14A8 8 0 1 1 10 4a6 6 0 0 0 10 10Z"/></svg></span> Sleep</div>
+            <div class="cval">A</div>
+            <div class="csub">7h 12m · 24% deep</div>
+          </div>
+          <div class="cell">
+            <div class="clabel"><span class="icbox"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--heavy)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20s-7-4.6-7-9.5A3.5 3.5 0 0 1 12 8a3.5 3.5 0 0 1 7 2.5C19 15.4 12 20 12 20Z"/></svg></span> Resting HR</div>
+            <div class="cval">58<span class="u">bpm</span></div>
+            <div class="csub">Steady all morning</div>
+          </div>
+          <div class="cell up">
+            <div class="clabel"><span class="icbox"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--calm)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg></span> Recovery</div>
+            <div class="cval">72<span class="u">%</span></div>
+            <div class="csub">+4 vs your average</div>
+          </div>
+        </div>
+
+        <!-- next up -->
+        <div class="nextup" id="openSheet2">
+          <div class="icbox" style="width:38px;height:38px;border-radius:11px"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--heavy)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 9h18M8 3v4M16 3v4"/></svg></div>
+          <div class="t">
+            <div class="k">Next · 14:00</div>
+            <div class="n">Board meeting</div>
+            <div class="m">Usually your hardest hour · HRV tends to drop 17ms</div>
+          </div>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--ink-faint)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </div>
+      </div>
+
+      <!-- bottom nav -->
+      <div class="nav">
+        <button class="tab on"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11.5 12 5l8 6.5"/><path d="M6 10.5V19h12v-8.5"/><path d="M10 19v-4h4v4"/></svg><span>Home</span></button>
+        <button class="tab"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12S6 6 12 6s9.5 6 9.5 6-3.5 6-9.5 6S2.5 12 2.5 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Insights</span></button>
+        <button class="tab"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 13h5l-1 8 8-10h-5z"/></svg><span>Coach</span></button>
+        <button class="tab"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4a4 4 0 0 0-4 4 3.5 3.5 0 0 0-1 6.5V17a3 3 0 0 0 5 2 3 3 0 0 0 5-2v-2.5A3.5 3.5 0 0 0 16 8a4 4 0 0 0-4-4Z"/><path d="M12 8v11"/></svg><span>Journey</span></button>
+      </div>
+
+      <!-- bottom sheet -->
+      <div id="scrim"></div>
+      <div id="sheet">
+        <div class="grab"></div>
+        <div class="shead">
+          <h3>Today in detail</h3>
+          <button class="close" id="closeSheet"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <div class="filters" id="filters">
+          <button class="on" data-f="all">All</button>
+          <button data-f="hard">Hard hours</button>
+          <button data-f="recovery">Recovery</button>
+        </div>
+        <div id="eventList"></div>
+      </div>
+    </div>
+  </div>
+
+<script>
+  // ── fit the phone frame ──
+  (function fit(){
+    const stage = document.getElementById('stage');
+    const apply = () => {
+      const s = Math.min((window.innerHeight - 32) / 874, (window.innerWidth - 24) / 402, 1.08);
+      stage.style.transform = 'scale(' + s + ')';
+    };
+    apply(); window.addEventListener('resize', apply);
+  })();
+
+  // ── the organic energy curve (Catmull-Rom → cubic bezier, no gridded axis) ──
+  // value 0..1 (higher = more regulated / more energy) across 06:00–20:00
+  const W = 340, H = 172, TOP = 26, BOT = 150;
+  const span = [6, 20];
+  const pts = [
+    { h: 6.0,  v: 0.54, mood: null },
+    { h: 9.0,  v: 0.66, mood: 'calm',  label: 'Team standup' },
+    { h: 11.5, v: 0.40, mood: 'tense', label: '1:1 with the CFO' },
+    { h: 13.42,v: 0.44, mood: 'now' },                          // 13:25 — now
+    { h: 14.0, v: 0.29, mood: 'heavy', label: 'Board meeting' },
+    { h: 16.5, v: 0.75, mood: 'flow',  label: 'Deep work block' },
+    { h: 19.5, v: 0.57, mood: null },
+  ];
+  const moodCol = { calm: 'var(--calm)', tense: 'var(--tense)', heavy: 'var(--heavy)', flow: 'var(--flow)' };
+  const X = h => ((h - span[0]) / (span[1] - span[0])) * W;
+  const Y = v => BOT - v * (BOT - TOP);
+  const P = pts.map(p => ({ ...p, x: X(p.h), y: Y(p.v) }));
+
+  function spline(P) {
+    let d = `M ${P[0].x.toFixed(1)} ${P[0].y.toFixed(1)}`;
+    for (let i = 0; i < P.length - 1; i++) {
+      const p0 = P[i-1] || P[i], p1 = P[i], p2 = P[i+1], p3 = P[i+2] || p2;
+      const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
+      const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
+      d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+    }
+    return d;
+  }
+  const path = spline(P);
+  const now = P.find(p => p.mood === 'now');
+
+  const svg = document.getElementById('curveSvg');
+  svg.innerHTML = `
+    <defs>
+      <linearGradient id="stroke" x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#8a7a52"/>
+        <stop offset="${((now.x)/W).toFixed(2)}" stop-color="var(--amber)"/>
+        <stop offset="1" stop-color="var(--amber-soft)"/>
+      </linearGradient>
+      <linearGradient id="fill" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="rgba(245,166,35,.22)"/>
+        <stop offset="1" stop-color="rgba(245,166,35,0)"/>
+      </linearGradient>
+    </defs>
+    <path d="${path} L ${W} ${BOT} L 0 ${BOT} Z" fill="url(#fill)"/>
+    <path d="${path}" fill="none" stroke="url(#stroke)" stroke-width="3" stroke-linecap="round"/>
+    ${P.filter(p => p.mood && p.mood !== 'now').map(p =>
+      `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="var(--l1)" stroke="${moodCol[p.mood]}" stroke-width="2"/>`).join('')}
+    <line x1="${now.x.toFixed(1)}" y1="${now.y.toFixed(1)}" x2="${now.x.toFixed(1)}" y2="${BOT}" stroke="rgba(245,166,35,.3)" stroke-width="1" stroke-dasharray="2 3"/>
+    <circle cx="${now.x.toFixed(1)}" cy="${now.y.toFixed(1)}" r="12" fill="var(--amber)" opacity=".18" style="animation:glowpulse 2.6s ease-in-out infinite"/>
+    <circle cx="${now.x.toFixed(1)}" cy="${now.y.toFixed(1)}" r="5" fill="var(--amber)" style="animation:nowpulse 2.6s ease-in-out infinite"/>
+    <circle cx="${now.x.toFixed(1)}" cy="${now.y.toFixed(1)}" r="2" fill="#201603"/>
+  `;
+
+  // ── Syne variable-weight shift on scroll (light → bold) ──
+  const scroll = document.getElementById('scroll');
+  const headline = document.getElementById('headline');
+  scroll.addEventListener('scroll', () => {
+    const p = Math.min(1, scroll.scrollTop / 120);
+    headline.style.fontVariationSettings = "'wght' " + Math.round(520 + p * 280);
+  }, { passive: true });
+
+  // ── haptic + micro-animation on check-in log ──
+  const logBtn = document.getElementById('logBtn');
+  let logTimer;
+  logBtn.addEventListener('click', () => {
+    try { if (navigator.vibrate) navigator.vibrate([0, 18, 40, 22]); } catch (e) {}
+    logBtn.classList.remove('logged'); void logBtn.offsetWidth; logBtn.classList.add('logged');
+    clearTimeout(logTimer);
+    logTimer = setTimeout(() => logBtn.classList.remove('logged'), 1600);
+  });
+  document.getElementById('talkBtn').addEventListener('click', () => {
+    try { if (navigator.vibrate) navigator.vibrate(14); } catch (e) {}
+  });
+
+  // ── bottom sheet (secondary detail + filter) ──
+  const scrim = document.getElementById('scrim'), sheet = document.getElementById('sheet');
+  const open = () => { scrim.classList.add('open'); sheet.classList.add('open'); };
+  const close = () => { scrim.classList.remove('open'); sheet.classList.remove('open'); };
+  document.getElementById('openSheet').addEventListener('click', open);
+  document.getElementById('openSheet2').addEventListener('click', open);
+  document.getElementById('closeSheet').addEventListener('click', close);
+  scrim.addEventListener('click', close);
+
+  const events = [
+    { time: '09:00', mood: 'calm',  n: 'Team standup',     f: 'Barely touched you',    d: '−2ms',  cat: 'recovery' },
+    { time: '11:30', mood: 'tense', n: '1:1 with the CFO',  f: 'Left you tense',        d: '−14ms', cat: 'hard' },
+    { time: '14:00', mood: 'heavy', n: 'Board meeting',     f: 'Usually your hardest hour', d: '−17ms', cat: 'hard' },
+    { time: '16:30', mood: 'flow',  n: 'Deep work block',   f: 'Where you find your flow', d: '+9ms', cat: 'recovery' },
+  ];
+  const swatch = { calm: 'var(--calm)', tense: 'var(--tense)', heavy: 'var(--heavy)', flow: 'var(--flow)' };
+  const list = document.getElementById('eventList');
+  function renderEvents(f) {
+    list.innerHTML = events.filter(e => f === 'all' || e.cat === f).map(e => `
+      <div class="event">
+        <span class="time">${e.time}</span>
+        <span class="swatch" style="background:${swatch[e.mood]}"></span>
+        <span class="et"><div class="n">${e.n}</div><div class="f">${e.f}</div></span>
+        <span class="delta" style="color:${e.d[0] === '+' ? 'var(--calm)' : 'var(--heavy)'}">${e.d}</span>
+      </div>`).join('');
+  }
+  renderEvents('all');
+  document.getElementById('filters').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    [...ev.currentTarget.children].forEach(x => x.classList.remove('on'));
+    b.classList.add('on');
+    try { if (navigator.vibrate) navigator.vibrate(10); } catch (e) {}
+    renderEvents(b.dataset.f);
+  });
+</script>
+</body>
+</html>

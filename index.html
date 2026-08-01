@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>mirr.to — V1 iOS App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;0,6..72,700;1,6..72,400;1,6..72,500;1,6..72,600&family=Hanken+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+<meta name="ext-resource-dependency" content="ios-frame.jsx" data-resource-id="r_ios" />
+<meta name="ext-resource-dependency" content="tweaks-panel.jsx" data-resource-id="r_tweaks" />
+<meta name="ext-resource-dependency" content="mirr-data.jsx" data-resource-id="r_data" />
+<meta name="ext-resource-dependency" content="mirr-atoms.jsx" data-resource-id="r_atoms" />
+<meta name="ext-resource-dependency" content="mirr-nudge.jsx" data-resource-id="r_nudge" />
+<meta name="ext-resource-dependency" content="mirr-chat.jsx" data-resource-id="r_chat" />
+<meta name="ext-resource-dependency" content="mirr-screens-a.jsx" data-resource-id="r_sa" />
+<meta name="ext-resource-dependency" content="mirr-screens-b.jsx" data-resource-id="r_sb" />
+<meta name="ext-resource-dependency" content="mirr-extras.jsx" data-resource-id="r_extras" />
+<meta name="ext-resource-dependency" content="mirr-app.jsx" data-resource-id="r_app" />
+<meta name="ext-resource-dependency" content="assets/mirr-illustration.png" data-resource-id="r_illu" />
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; height: 100%; }
+  body {
+    font-family: "Hanken Grotesk", system-ui, sans-serif;
+    background: #EFE6D6;
+    color: #1A1814;
+    overflow: hidden;
+  }
+  #stage {
+    position: fixed; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 18px;
+    background:
+      radial-gradient(120% 90% at 78% 12%, #FBD58A 0%, rgba(251,213,138,0) 55%),
+      radial-gradient(120% 100% at 10% 100%, #F3C98F 0%, rgba(243,201,143,0) 50%),
+      #EFE6D6;
+  }
+  #scaleWrap { transform-origin: center center; }
+  .mono { font-family: "IBM Plex Mono", monospace; }
+  .serif { font-family: "Newsreader", Georgia, serif; }
+  .noscroll::-webkit-scrollbar { width: 0; height: 0; }
+  .noscroll { scrollbar-width: none; }
+
+  /* ── animations ── */
+  @keyframes mirrFadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes mirrFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes mirrScaleIn { from { opacity: 0; transform: scale(.9); } to { opacity: 1; transform: scale(1); } }
+  @keyframes mirrSlideDown { from { transform: translateY(-130%); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  @keyframes mirrSheetUp { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes mirrSlideRight { from { transform: translateX(26px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+  @keyframes mirrBreathe { 0%,100% { opacity: .55; transform: scale(1); } 50% { opacity: 1; transform: scale(1.04); } }
+  @keyframes mirrSpin { to { transform: rotate(360deg); } }
+  @keyframes mirrShake {
+    0%,100% { transform: translateX(0); }
+    10%,30%,50%,70%,90% { transform: translateX(-3px); }
+    20%,40%,60%,80% { transform: translateX(3px); }
+  }
+  @keyframes mirrRipple { from { transform: scale(.6); opacity: .5; } to { transform: scale(2.4); opacity: 0; } }
+  @keyframes mirrPulseDot { 0%,100% { transform: scale(1); opacity:1; } 50% { transform: scale(1.6); opacity:.4; } }
+  @keyframes mirrPulseGlow { 0%,100% { box-shadow: 0 0 0 0 rgba(224,138,30,.34); } 50% { box-shadow: 0 0 0 9px rgba(224,138,30,0); } }
+  @keyframes mirrFloatIn { 0% { opacity: 0; transform: translateY(40px) scale(.92); } 100% { opacity: 1; transform: translateY(0) scale(1); } }
+  @keyframes mirrFloat { 0%,100% { transform: translateY(0) rotate(-.4deg); } 50% { transform: translateY(-10px) rotate(.4deg); } }
+  @keyframes mirrCount { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+  @keyframes mirrTrailPop { from { opacity: 0; transform: scale(.6); } to { opacity: 1; transform: scale(1); } }
+  .anim-up { animation: mirrFadeUp .55s cubic-bezier(.2,.7,.3,1) both; }
+  .anim-fade { animation: mirrFade .5s ease both; }
+  .anim-pop { animation: mirrScaleIn .5s cubic-bezier(.2,.8,.3,1.1) both; }
+
+  #presenter {
+    display: flex; align-items: center; gap: 10px;
+    font-family: "Hanken Grotesk", sans-serif;
+  }
+  .presenter-btn {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 11px 18px 11px 15px; border: none; cursor: pointer;
+    background: #1A1814; color: #FFF4E0; border-radius: 999px;
+    font-size: 14px; font-weight: 700; letter-spacing: .2px;
+    box-shadow: 0 8px 22px rgba(26,24,20,.28);
+    transition: transform .15s ease, background .2s ease;
+  }
+  .presenter-btn:hover { transform: translateY(-1px); }
+  .presenter-btn:active { transform: translateY(0) scale(.98); }
+  .presenter-hint { font-size: 12.5px; color: #6B6358; max-width: 260px; line-height: 1.35; }
+  .pmuted { color:#8B8175; }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div id="scaleWrap"><div id="root"><div id="boot" style="width:402px;height:840px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#F5A623;border-radius:46px;font-family:'Syne',system-ui,sans-serif;">
+      <div style="display:inline-flex;align-items:baseline;font-weight:700;color:#1A1814;font-size:34px;letter-spacing:.04em;">MIR<span style="display:inline-block;transform:scaleX(-1);">R</span>.TO</div>
+      <div style="width:30px;height:30px;border-radius:50%;border:3px solid rgba(26,24,20,.2);border-top-color:#1A1814;animation:mirrSpin .9s linear infinite;"></div>
+    </div></div></div>
+    <div id="presenter"></div>
+  </div>
+
+  <template id="__bundler_thumbnail">
+    <svg viewBox="0 0 400 400" xmlns="http://www.w3.org/2000/svg">
+      <rect width="400" height="400" fill="#F5A623"/>
+      <text x="200" y="225" font-family="Georgia, serif" font-size="86" font-weight="700" fill="#1A1814" text-anchor="middle">M<tspan transform="scale(-1,1)" dx="0">I</tspan></text>
+      <text x="200" y="225" font-family="Georgia, serif" font-size="64" font-weight="700" fill="#1A1814" text-anchor="middle">mirr</text>
+    </svg>
+  </template>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <script>
+    // Asset URLs need the preview token live; in a bundled file they come from window.__resources.
+    window.asset = (p) => {
+      if (window.__resources && window.__resources.r_illu && p.indexOf('mirr-illustration') !== -1) return window.__resources.r_illu;
+      return p + (window.location.search || '');
+    };
+    // Load + transpile our JSX modules in order (from inlined resources when bundled, else over the network with the token).
+    (async () => {
+      const q = window.location.search || '';
+      const files = [
+        ['ios-frame.jsx','r_ios'], ['mirr-data.jsx','r_data'], ['mirr-atoms.jsx','r_atoms'],
+        ['tweaks-panel.jsx','r_tweaks'],
+        ['mirr-nudge.jsx','r_nudge'], ['mirr-chat.jsx','r_chat'], ['mirr-screens-a.jsx','r_sa'],
+        ['mirr-screens-b.jsx','r_sb'], ['mirr-extras.jsx','r_extras'], ['mirr-app.jsx','r_app']
+      ];
+      for (const [f, id] of files) {
+        try {
+          const url = (window.__resources && window.__resources[id]) ? window.__resources[id] : (f + q);
+          const code = await (await fetch(url)).text();
+          const out = Babel.transform(code, { presets: ['react'], filename: f }).code;
+          const el = document.createElement('script');
+          el.textContent = out + '\n//# sourceURL=' + f;
+          document.body.appendChild(el);
+        } catch (e) { console.error('Failed to load ' + f, e); }
+      }
+    })();
+  </script>
+</body>
+</html>

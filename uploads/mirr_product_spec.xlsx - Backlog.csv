@@ -1,0 +1,818 @@
+Card_ID,Phase,Epic,Feature,Story_Type,User_Story,BDD_Given,BDD_When,BDD_Then,Acceptance_Criteria,Technical_Notes,Framework_Reference,API_Endpoint,Dependencies,Story_Points,Priority,Status,Labels,Definition_of_Done,PM_Notes,Dev_Notes
+M-P1-001,Phase 1 · Foundation,Project Setup,Fastify + TypeScript Scaffold,Infrastructure,"As the engineering team, I want a typed Node.js server scaffold so that all future features are built on a consistent, production-ready foundation.",Given a fresh repository with package.json,When the dev runs `npm run dev`,Then the Fastify server starts on port 3000 with hot-reload and Swagger UI available at /docs,"1. Server starts without errors
+2. /health returns {status:'ok'}
+3. TypeScript strict mode enabled
+4. pino-pretty logs in dev
+5. Swagger UI reachable at /docs","- Fastify 4.x with @fastify/swagger + swagger-ui
+- tsconfig: strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes:false
+- Path aliases: @domain/*, @agents/*, @api/*, @infra/*
+- tsx watch for hot-reload (no build step in dev)",,GET /health,,3,P0,Backlog,"backend, scaffold, infrastructure","[ ] Server starts
+[ ] /health responds
+[ ] TypeScript compiles
+[ ] Swagger UI loads
+[ ] Linter passes",Prerequisite for all other cards. Must be done first.,Use tsx watch — no ts-node.
+M-P1-002,Phase 1 · Foundation,Project Setup,Environment Configuration,Infrastructure,"As the system, I want a validated environment config so that missing secrets cause a loud startup failure rather than silent runtime errors.",Given a .env file with missing required keys,When the server starts,Then it throws a clear error listing every missing variable,"1. Missing DB_TYPE causes startup failure
+2. Missing ANTHROPIC_API_KEY is warned but non-fatal
+3. .env.example documents every variable
+4. DB_TYPE accepts 'memory' | 'sqlite' | 'postgres'","- Validate with Zod at startup
+- .env.example has all keys with comments
+- ANTHROPIC_MODEL defaults to claude-opus-4-6
+- BACKOFFICE_API_KEY required in production",,,M-P1-001,2,P0,Backlog,"backend, config, devex","[ ] .env.example complete
+[ ] Zod validation on startup
+[ ] Missing key = startup failure
+[ ] Test with incomplete .env",Prevents 'works on my machine' issues.,
+M-P1-003,Phase 1 · Foundation,Project Setup,Repository Pattern Abstraction,Infrastructure,"As the engineering team, I want a DB-agnostic repository interface so that we can run SQLite locally and Postgres in production with zero domain code changes.",Given the domain layer imports only interfaces,When DB_TYPE changes from 'memory' to 'postgres',Then all business logic continues to work with no changes outside the infrastructure folder,"1. All repos are interfaces in domain layer
+2. In-memory implementations pass all unit tests
+3. Swapping DB_TYPE requires no domain changes
+4. InMemoryRepositories usable in all tests","- TypeScript interfaces for: SignalRepository, PatternRepository, BaselineRepository, AgentOutputRepository, UserRepository
+- In-memory implementations using Map<string, T>
+- Factory: createInMemoryRepositories() wires everything
+- No ORM in domain layer",,,M-P1-001,3,P0,Backlog,"backend, architecture, repository-pattern","[ ] All repository interfaces defined
+[ ] In-memory implementations pass tests
+[ ] No direct DB calls in domain
+[ ] Factory function works",This is the architectural moat. Domain must never import DB libraries.,
+M-P1-004,Phase 1 · Foundation,Wearable Integrations,Oura Ring API Client,Feature,"As the signal ingestion pipeline, I want an Oura Ring client so that biometric data flows automatically without manual user uploads.",Given a valid OURA_ACCESS_TOKEN in env,When the client polls Oura's /v2/usercollection/heartrate,Then it returns typed HeartRateData normalized to BiometricSignal format,"1. Fetches HRV (RMSSD) from /v2/usercollection/daily_hrv
+2. Fetches sleep data from /v2/usercollection/sleep
+3. Fetches readiness from /v2/usercollection/daily_readiness
+4. Returns normalized BiometricSignal
+5. Handles 401 (token expired) gracefully","- Oura API v2 base URL: https://api.ouraring.com
+- Auth: Bearer token in Authorization header
+- Key fields: average_hrv (RMSSD), rmssd_5min array (NREM signals), readiness_score, skin_temp_deviation, average_breath
+- Map rmssd_5min[] → individual sleep_nrem signals
+- Rate limit: 100 req/day (cache aggressively)",Oura API v2,GET /v2/usercollection/*,M-P1-002,5,P0,Backlog,"backend, wearable, oura, integration","[ ] Auth works
+[ ] RMSSD mapped correctly
+[ ] Sleep stages mapped
+[ ] Rate limit handled
+[ ] Error states handled",Oura is primary source. This is the most important integration.,rmssd_5min is the array for sleep NREM — 5-min intervals during N2/N3.
+M-P1-005,Phase 1 · Foundation,Wearable Integrations,Apple HealthKit Integration,Feature,"As the signal ingestion pipeline, I want an Apple HealthKit bridge so that iPhone users without a dedicated wearable can still contribute biometric data.",Given a user grants HealthKit permissions on iOS,When the mobile app reads HKQuantityTypeIdentifierHeartRateVariabilitySDNN,Then it POSTs normalized signal data to /signals/ingest,"1. iOS app reads HRV, HR, and sleep data from HealthKit
+2. Posts to backend /signals/ingest with source:'apple_healthkit'
+3. Backend accepts and validates the payload
+4. Background sync triggers on wake detection","- HealthKit does not expose RMSSD directly — uses SDNN (map to hrv.sdnn field)
+- Key identifiers: HKQuantityTypeIdentifierHeartRateVariabilitySDNN, HKCategoryTypeIdentifierSleepAnalysis
+- iOS app sends via POST — backend has no direct HealthKit access
+- source field = 'apple_healthkit'",Apple HealthKit,POST /signals/ingest,M-P1-007,5,P1,Backlog,"ios, wearable, healthkit, integration","[ ] iOS permissions flow
+[ ] SDNN mapped
+[ ] Sleep stages mapped
+[ ] POST to backend works
+[ ] Background sync triggers",Secondary integration. Users who only have Apple Watch.,"SDNN ≠ RMSSD. Store in hrv.sdnn field, not rmssd. Pattern engine should handle both."
+M-P1-006,Phase 1 · Foundation,Wearable Integrations,WHOOP API Client,Feature,"As the signal ingestion pipeline, I want a WHOOP client so that athletes and execs who prefer WHOOP have equal data coverage.",Given a valid WHOOP_ACCESS_TOKEN,When the client fetches /v1/cycle and /v1/recovery,Then it returns HRV and recovery data normalized to BiometricSignal,"1. Fetches recovery score and HRV from /v1/recovery
+2. Fetches sleep performance from /v1/sleep
+3. Maps whoop_recovery_score to readinessScore
+4. Handles OAuth 2.0 token refresh","- WHOOP API v1: https://api.prod.whoop.com/developer/v1
+- Auth: OAuth 2.0 (requires token refresh logic)
+- Key fields: heart_rate_variability_rmssd, recovery_score, sleep.score
+- WHOOP reports RMSSD — maps directly to hrv.rmssd
+- Strain score → maps to cognitive load signal tag",WHOOP API v1,,M-P1-002,5,P1,Backlog,"backend, wearable, whoop, integration","[ ] OAuth token refresh
+[ ] RMSSD mapped
+[ ] Recovery mapped
+[ ] Sleep stages mapped",WHOOP users are a strong exec demographic.,WHOOP RMSSD maps cleanly — no conversion needed unlike Apple.
+M-P1-007,Phase 1 · Foundation,Signal Foundation,BiometricSignal Domain Model,Infrastructure,"As the system, I want a single typed BiometricSignal entity so that every signal from every wearable source shares the same structure and can be processed uniformly.",Given a raw reading from any wearable,When the ingestion layer normalizes it,Then the output conforms to the BiometricSignal interface with all required fields populated,"1. BiometricSignal has id, userId, capturedAt, source, triggerType
+2. hrv.rmssd always present; sdnn/pnn50 optional
+3. tags struct baked at capture time
+4. calendarContext optional (present on calendar_boundary signals)
+5. ansState always classified at ingestion","- Core fields: hrv{rmssd,sdnn?,pnn50?}, heartRate{bpm,resting?}, sleep?, ansState, hrvPercentile, readinessScore
+- Tags baked at capture: dayOfWeek, hourOfDay, isWeekend, entryHrvBand, attendeeCount, hasExternalAttendees, hasAuthorityFigure
+- TriggerType union: calendar_boundary | physiological_threshold | sleep_nrem | wake_detection
+- AnsState union: ventral_vagal | sympathetic | dorsal_vagal | transitioning","Polyvagal Theory (Porges, 1994); Shaffer & Ginsberg 2017",,M-P1-003,3,P0,Backlog,"backend, domain, model","[ ] Interface defined
+[ ] All wearable sources produce valid signals
+[ ] Tags struct complete at creation
+[ ] ansState classified on every signal",Central entity of the whole product.,Tags must be baked at capture — never inferred retroactively. This is the key architectural decision.
+M-P1-008,Phase 1 · Foundation,Signal Foundation,Signal Ingestion Endpoint,Feature,"As a wearable client, I want a POST /signals/ingest endpoint so that biometric readings are validated, enriched, and stored in real time.",Given a valid biometric payload from a wearable,When POSTed to /signals/ingest,"Then the signal is saved with ANS classification, HRV percentile, and readiness score computed","1. Validates payload with Zod schema
+2. Computes ANS state (Polyvagal classification)
+3. Computes HRV percentile vs personal baseline
+4. Computes readiness score (50% HRV + 20% HR + 30% sleep)
+5. Returns enriched signal with computed fields","- Zod validation on all inputs
+- Percentile: approximate normal CDF using baseline mean/std
+- Readiness: 0.5*hrv_norm + 0.2*hr_norm + 0.3*sleep_score
+- Save to SignalRepository before returning
+- Return: {signalId, ansState, hrvPercentile, readinessScore, entryHrvBand}",,POST /signals/ingest,"M-P1-007, M-P1-003",5,P0,Backlog,"backend, api, ingestion","[ ] Zod validation
+[ ] ANS state computed
+[ ] HRV percentile computed
+[ ] Readiness score computed
+[ ] Signal saved
+[ ] Response matches spec",First live endpoint. Demo-able milestone.,
+M-P1-009,Phase 1 · Foundation,Signal Foundation,Personal Baseline Engine,Feature,"As the pattern engine, I want a rolling 30-day personal HRV baseline so that percentile calculations and threshold detections are personalized, not population-based.",Given 7+ days of wake_detection signals for a user,When a new signal arrives,Then HRV percentile is computed vs that user's own mean and standard deviation,"1. Baseline computed from wake_detection signals only (most stable)
+2. Rolling 30-day window
+3. Stored as {hrvRmssdMean, hrvRmssdStd, restingHr} per user
+4. Falls back to population baseline for new users (<7 days)
+5. Baseline updated on every new wake signal","- Use Welford's online algorithm to update baseline incrementally
+- Population fallback: mean=65ms, std=12ms (general exec cohort)
+- Store in BaselineRepository
+- Physiological threshold = ±1.5 SD from personal baseline","Shaffer & Ginsberg, 2017; Welford, 1962",,"M-P1-007, M-P1-003",3,P0,Backlog,"backend, domain, baseline","[ ] Rolling 30-day window
+[ ] Welford update on each wake signal
+[ ] Population fallback for new users
+[ ] Baseline stored per user",Personalization is the product moat. Population baselines are meaningless for execs.,
+M-P1-010,Phase 1 · Foundation,Signal Foundation,HRV & ANS Classification,Feature,"As the pattern engine, I want typed HRV band and ANS state classifications so that every signal carries a normalized physiological label for dimension-based matching.",Given an RMSSD value and heart rate,When classifyHrvBand() and classifyAnsState() are called,Then the correct band and ANS state are returned deterministically,"1. HRV bands: very_low(<40) | low(40-54) | moderate(55-69) | high(70-84) | very_high(85+)
+2. ANS states: ventral_vagal | sympathetic | dorsal_vagal | transitioning
+3. Classification is pure (no side effects)
+4. Used at ingestion time — baked into tags.entryHrvBand","- Polyvagal logic: HRV≥70 + HR≤resting+8 → ventral_vagal; HRV<40 + HR≥resting+20 → dorsal_vagal
+- Transitioning: HRV 55-69 + HR in mid range
+- Sympathetic: HRV<55 or HR≥resting+15
+- Pure functions — easy to unit test","Polyvagal Theory (Porges, 1994)",,M-P1-007,2,P0,Backlog,"backend, domain, classification","[ ] All 5 HRV bands covered
+[ ] All 4 ANS states covered
+[ ] Unit tests for edge cases
+[ ] Used at ingestion",Foundation for all downstream pattern logic.,
+M-P2-001,Phase 2 · Pattern Intelligence,Pattern Core,Pattern Domain Model,Infrastructure,"As the pattern engine, I want a typed Pattern entity so that every detected behavioral pattern is stored with its dimensions, outcome stats, and confidence level.",Given a matched signal pair (pre + post event),When a pattern is created,"Then it contains dimensions, outcome stats (Welford), confidence score, and a lifecycle state","1. Pattern has: id, userId, dimensions, outcome, occurrences, confidenceScore, confidenceLevel, isActive
+2. Dimensions: eventType, entryHrvBand, dayOfWeek, attendeePattern
+3. Outcome: meanHrvDelta, stdHrvDelta, meanRecoveryMin, impactRate
+4. confidenceLevel: silent | flagged | surfaced | strong | predictive","- Dimensions are the pattern fingerprint — determines match vs mismatch
+- Outcome uses Welford running stats (no re-computation from raw signals)
+- hasPreActivation flag set when T-35 HRV already suppressed
+- PatternMatch interface for scoreMatch() results","Welford, 1962",,M-P1-007,3,P0,Backlog,"backend, domain, pattern","[ ] Pattern interface defined
+[ ] Dimensions typed
+[ ] Outcome typed
+[ ] Confidence level enum correct",,
+M-P2-002,Phase 2 · Pattern Intelligence,Pattern Core,Welford Online Algorithm,Feature,"As the pattern engine, I want incremental running mean and variance so that pattern stats update in O(1) without storing or re-processing historical signals.",Given an existing pattern with n observations,When a new HRV delta value arrives,Then meanHrvDelta and stdHrvDelta update correctly using Welford's method,"1. meanHrvDelta converges to true mean as n increases
+2. stdHrvDelta computed correctly for n≥2
+3. No historical signals stored or re-read
+4. updatePattern() is the only mutation point","- Formula: newMean = prevMean + (delta - prevMean)/n
+- variance = ((n-1)*prevVariance + (delta-prevMean)*(delta-newMean)) / n
+- std = sqrt(variance)
+- Edge: n=1 → std=0 by definition","Welford (1962), Online Algorithm for Mean and Variance",,M-P2-001,3,P0,Backlog,"backend, algorithm, statistics","[ ] Mean converges correctly
+[ ] Std correct at n=5, n=10, n=20
+[ ] Unit tests with known deltas
+[ ] n=1 edge case handled",Core math. Get a statistician to review the unit tests.,
+M-P2-003,Phase 2 · Pattern Intelligence,Pattern Core,Confidence Curve Engine,Feature,"As the product, I want a confidence curve that maps occurrences to confidence scores so that patterns surface to users only when the evidence is strong enough to act on.",Given a pattern with n occurrences,When getConfidenceScore(n) is called,Then it returns the correct confidence percentage per the validated curve,"1. Curve: 1→18%, 2→32%, 3→55%, 4→68%, 5→76%, 6→86%, 7+→91%
+2. Confidence levels: silent(<55) | flagged(55) | surfaced(68) | strong(76) | predictive(91)
+3. Level transitions trigger agent pipeline
+4. Nudge response (affective labeling) provides +3% bonus per confirmation","- CONFIDENCE_BY_OCCURRENCE = {1:18, 2:32, 3:55, 4:68, 5:76, 6:86}
+- n>=7: bonus = min(5, (n-7)*0.5); score = 91 + bonus
+- Threshold crossings must be detected and logged
+- Agent pipeline fires only when level changes (not on every update)",Internal validation framework,,M-P2-001,2,P0,Backlog,"backend, confidence, ux-logic","[ ] All 7 curve values correct
+[ ] Level transition detection works
+[ ] Bonus for nudge confirmation
+[ ] Unit tests for all thresholds",This curve is the product's pacing logic. It controls when users hear from MIRR.to.,Never fire on raw occurrence count alone — level transition is the trigger.
+M-P2-004,Phase 2 · Pattern Intelligence,Pattern Core,Dimension Weight System,Feature,"As the pattern matching engine, I want validated dimension weights so that pattern matches score by physiological relevance, not equal weighting.",Given a new signal context vs an existing pattern's dimensions,When scoreMatch() evaluates the two,Then it returns a weighted score reflecting the 67/22/11 weight distribution,"1. Entry HRV band contributes 67% of match score
+2. Attendee pattern contributes 22%
+3. Day of week contributes 11%
+4. Event type mismatch → score = 0 (hard filter)
+5. Partial dimension matches produce partial scores","- DIMENSION_WEIGHTS = {entryHrv: 0.67, attendees: 0.22, dayOfWeek: 0.11}
+- Time of day: pending (not yet in model — null weight)
+- Event type is a hard filter (not a weighted dimension)
+- scoreMatch() returns 0.0–1.0",Internal validation framework (variance attribution study),,M-P2-001,3,P1,Backlog,"backend, algorithm, matching","[ ] Weights sum to 1.0
+[ ] Event type hard filter works
+[ ] scoreMatch returns correct range
+[ ] Unit tests for partial matches",These weights came from a validation study. Don't change without re-validation.,
+M-P2-005,Phase 2 · Pattern Intelligence,Pattern Matching,Pattern Matching Engine (PatternEngine),Feature,"As the system, I want a PatternEngine class so that every new signal pair either updates an existing pattern or creates a new one.",Given a pre-event and post-event signal pair,When PatternEngine.processSignalPair() is called,"Then the closest matching pattern is updated via Welford, or a new pattern is created if no match exists","1. Finds all active patterns for user
+2. Scores each against signal context using scoreMatch()
+3. Best match above threshold → update via Welford
+4. No match → create new pattern
+5. Returns {patternId, isNew, confidenceCrossed, previousLevel, newLevel}","- Match threshold: scoreMatch >= 0.5 (empirically chosen)
+- If multiple patterns score above threshold, use highest scorer
+- processSignalPair() is the main entry point called after each event
+- computeHeatScore() used for prediction display (not training)",,POST /signals/pair,"M-P2-001, M-P2-002, M-P2-003, M-P2-004",8,P0,Backlog,"backend, engine, core","[ ] Match logic correct
+[ ] Welford update triggered
+[ ] New pattern created on no-match
+[ ] Return shape correct
+[ ] Integration test with seed data",Core engine. Every other feature depends on this.,
+M-P2-006,Phase 2 · Pattern Intelligence,Pattern Matching,Pattern Prediction Engine,Feature,"As the Coach Agent, I want pattern predictions so that I can give the user a data-driven forecast before their next high-load event.","Given a current context (eventType, entryHrvBand, attendees, dayOfWeek)",When PatternEngine.predictOutcome() is called,Then it returns the most likely HRV delta and confidence for that context,"1. Scores all active patterns vs current context
+2. Returns top-scoring pattern's outcome stats
+3. Includes heatScore for display (delta × confidence × match)
+4. Returns null if no patterns above 55% confidence","- predictOutcome(context) → {predictedHrvDelta, confidenceScore, matchedPattern, heatScore}
+- computeHeatScore = deltaScore × confidenceWeight × matchScore
+- Used by backoffice /simulate endpoint
+- Also drives pre-event notification content",,,M-P2-005,5,P1,Backlog,"backend, engine, prediction","[ ] Prediction shape correct
+[ ] Returns null below 55%
+[ ] heatScore computed
+[ ] Tested against seed data",Powers the 'heads up before your board meeting' feature.,
+M-P2-007,Phase 2 · Pattern Intelligence,Trigger System,Calendar Boundary Trigger,Feature,"As the signal ingestion system, I want calendar boundary triggers so that biometric readings are automatically captured at T-35 and T+10 minutes of every calendar event.",Given an upcoming calendar event,When the trigger engine evaluates the current time,Then it fires a capture request at T-35min (pre-event) and T+10min (post-event),"1. Pre-event fires at T-35 minutes
+2. Post-event fires at T+10 minutes after event end
+3. Calendar context is baked into the signal at capture
+4. Attendee list and event metadata attached
+5. Event type classified from title keywords","- PRE_EVENT_WINDOW_MIN = 35 (Barrett TCE validated)
+- POST_EVENT_WINDOW_MIN = 10
+- Calendar integration: Google Calendar / Apple Calendar
+- Event type classification from title NLP (board, finance, investor, standup, etc.)
+- Attendee authority detection from role field or name matching","Barrett, Theory of Constructed Emotion (2017)",,"M-P1-007, M-P1-004",5,P0,Backlog,"backend, trigger, calendar","[ ] Pre-event fires at T-35
+[ ] Post-event fires at T+10
+[ ] Calendar context baked in
+[ ] Event type classified
+[ ] Attendee authority detected","T-35 minutes is the Barrett TCE validated window. Not T-30, not T-20.",
+M-P2-008,Phase 2 · Pattern Intelligence,Trigger System,Physiological Threshold Trigger,Feature,"As the signal ingestion system, I want physiological threshold triggers so that significant HRV deviations are captured in real time, even without a calendar event.",Given a continuous HRV stream from the wearable,When HRV or HR deviates more than ±1.5 SD from personal baseline,Then a physiological_threshold signal is captured and the trigger engine evaluates whether it warrants an agent pipeline run,"1. Threshold: ±1.5 SD from 30-day personal baseline
+2. HRV drop trigger → potential distress detection
+3. HRV peak trigger → performance window notification
+4. HR elevation trigger → sympathetic activation flag
+5. Minimum 30-min gap between threshold triggers (debounce)","- z-score = (current - baseline_mean) / baseline_std
+- Threshold: abs(z) >= 1.5
+- HRV peak (positive z) → Coach fires performance window notification
+- HRV drop (negative z) → Data Agent evaluates if pattern-linked
+- 30-min debounce prevents signal flooding","Shaffer & Ginsberg, 2017",,"M-P1-009, M-P2-005",5,P0,Backlog,"backend, trigger, biometric","[ ] z-score computed correctly
+[ ] ±1.5 SD threshold fires
+[ ] Debounce prevents flooding
+[ ] Peak vs drop differentiated
+[ ] Agent pipeline invocation correct",This is the 'body speaking first' feature.,
+M-P2-009,Phase 2 · Pattern Intelligence,Trigger System,Sleep NREM Trigger,Feature,"As the signal ingestion system, I want NREM sleep triggers so that HRV during deep sleep phases is captured at 5-minute intervals for baseline enrichment.",Given Oura real-time sleep stage data,When the user enters N2 or N3 sleep stage,Then a sleep_nrem signal is captured every 5 minutes during that stage,"1. Fires during N2 and N3 sleep stages only
+2. 5-minute capture interval
+3. Includes sleep stage in signal.sleep.stage
+4. Used only for baseline enrichment (not pattern matching)
+5. Stops capturing on stage change to REM or awake","- Oura exposes rmssd_5min array: each element is a 5-min NREM reading
+- Map to individual sleep_nrem BiometricSignal objects on ingest
+- HRV during NREM is typically 10-30% higher than waking — expected
+- Exclude from pattern engine (triggerType filter)","Walker, Why We Sleep (2017)",,M-P1-004,3,P1,Backlog,"backend, trigger, sleep","[ ] N2/N3 filtering correct
+[ ] 5-min intervals captured
+[ ] sleep.stage populated
+[ ] Excluded from pattern matching
+[ ] Baseline enrichment works",Sleep data enriches baseline quality. Secondary priority.,
+M-P2-010,Phase 2 · Pattern Intelligence,Trigger System,Wake Detection Trigger,Feature,"As the signal ingestion system, I want a daily wake detection trigger so that the first HRV reading of the day anchors the user's daily physiological baseline.",Given the user waking from sleep,When Oura detects the transition from sleep to awake,Then one wake_detection signal is captured and the daily readiness is computed,"1. Exactly one wake signal per day
+2. Captures HRV, HR, readiness score, and full sleep summary
+3. Used as the reference baseline for that day's pattern matching
+4. Daily readiness shown in Morning Anchor screen","- Oura /v2/usercollection/daily_readiness provides wake time
+- Wake time accuracy: ±15 minutes acceptable
+- Readiness score: 50% HRV + 20% HR + 30% sleep_score
+- This signal is what appears in the Morning Anchor UI screen",,,"M-P1-004, M-P1-009",2,P0,Backlog,"backend, trigger, wake","[ ] One per day enforced
+[ ] Full sleep summary attached
+[ ] Readiness computed
+[ ] Anchors daily baseline",The Morning Anchor screen depends on this signal.,
+M-P2-011,Phase 2 · Pattern Intelligence,Trigger System,Pre-Activation Detection,Feature,"As the Psychologist Agent, I want pre-activation detection so that we can identify when the user's body starts responding to an event before it begins — validating Barrett's predictive emotion theory.",Given a pre-event signal at T-35 minutes,When the signal's HRV is already suppressed vs that day's wake baseline,Then the pattern is flagged as hasPreActivation = true,"1. Compare T-35 HRV vs that day's wake_detection HRV
+2. If delta < -8ms → flag as pre-activation
+3. Requires at least 2 occurrences before flagging pattern
+4. hasPreActivation = true stored on the pattern
+5. Psychologist Agent uses this as root_cause = anticipatory_threat","- Threshold: -8ms delta at T-35 (empirically validated in dataset)
+- Detected in 60% of board meetings in Alex Chen dataset
+- Barrett TCE: body constructs emotional predictions based on past experience
+- When hasPreActivation = true, Coach fires pre-event notification earlier (T-45 instead of T-35)","Barrett, Theory of Constructed Emotion (2017)",,"M-P2-007, M-P2-005",3,P1,Backlog,"backend, pattern, barrett, psychology","[ ] Delta threshold computed correctly
+[ ] At least 2 occurrences required
+[ ] hasPreActivation stored on pattern
+[ ] Psych Agent uses it as root cause
+[ ] Coach adjusts notification timing",This is a key scientific differentiator. Mention in investor conversations.,
+M-P2-012,Phase 2 · Pattern Intelligence,Pattern Core,Signal Pair Processing Route,Feature,"As the wearable client, I want a POST /signals/pair endpoint so that pre and post event signals can be submitted together for immediate pattern processing.",Given a pre-event and post-event signal,When POSTed to /signals/pair,Then the pattern engine processes the pair and returns whether a confidence threshold was crossed,"1. Validates both signals with Zod
+2. Runs PatternEngine.processSignalPair()
+3. Returns {patternId, isNew, confidenceCrossed, previousLevel, newLevel}
+4. If crossedThreshold → triggers agent orchestrator async
+5. Response within 200ms (agent pipeline is async)","- Signal pair must be same userId, same eventType
+- Agent pipeline triggered async (not blocking response)
+- Use BullMQ job queue for async agent pipeline in production
+- Return 422 if signals don't form a valid pair",,POST /signals/pair,"M-P2-005, M-P1-008",5,P0,Backlog,"backend, api, pattern","[ ] Zod validation
+[ ] Pattern engine runs
+[ ] Confidence level returned
+[ ] Agent pipeline async
+[ ] Response <200ms",Demo milestone: first pattern emerges from this endpoint.,
+M-P2-013,Phase 2 · Pattern Intelligence,Pattern Core,Pattern Heat Score,Feature,"As the backoffice and mobile UI, I want a heat score per pattern so that we can visualize which event types are consistently most physiologically costly.",Given a pattern with outcome stats and confidence score,When computeHeatScore() is called,"Then it returns a 0-100 score combining delta magnitude, confidence, and match quality","1. heatScore = abs(meanHrvDelta) × confidenceWeight × matchScore
+2. Normalized to 0-100 scale
+3. Used in backoffice confidence map
+4. Used in mobile home screen heat dots","- confidenceWeight = confidenceScore / 100
+- matchScore = scoreMatch() result for current context
+- Normalized: heatScore = min(100, rawScore * 4) — calibrate against dataset
+- Powers the visual heat map in backoffice and mobile",,,"M-P2-005, M-P2-004",2,P1,Backlog,"backend, visualization, analytics","[ ] Formula correct
+[ ] Normalized to 0-100
+[ ] Used in backoffice map
+[ ] Used in mobile dots",Visual output that makes the product tangible.,
+M-P3-001,Phase 3 · Agent Architecture,Agent Core,Agent Domain Models,Infrastructure,"As the agent system, I want typed inter-agent signal interfaces so that the three agents can communicate with structured, validated payloads without coupling their implementations.",Given the Data Agent produces a finding,When confidence >= flagged (55%),Then a typed DataToPhsychPayload is dispatched to the Psychologist Agent,"1. DataToPhsychPayload: pattern, matchedSignals, confidenceScore, ansState, hrvTrend, urgency
+2. PsychToCoachPayload: hypothesis, rootCause, urgency, suggestedTactics[]
+3. CoachToPsychFeedback: suggestionId, followed, hrvDeltaAfter, confirmedMechanism
+4. All inter-agent types are invisible to the user","- 7 RootCause values: cognitive_load_cascade | authority_neuroception | compound_attendee_effect | temporal_depletion | anticipatory_threat | unresolved_prior_conflict | unknown
+- WeeklyScorecard has 4 MSCI branches each with score, delta, narrative, dataPoints
+- CoachNotification has ifThen: {condition, action} — Gollwitzer format","MSCI 4-Branch EI Model (Mayer, Salovey, Caruso, 2002)",,M-P2-001,3,P0,Backlog,"backend, domain, agents","[ ] All 3 inter-agent payloads typed
+[ ] RootCause enum complete
+[ ] WeeklyScorecard typed
+[ ] CoachNotification typed",The invisible team. Users perceive coherence — not 3 separate agents.,
+M-P3-002,Phase 3 · Agent Architecture,Data Agent,Data Agent Core,Feature,"As the evidence layer, I want the Data Agent to generate auditable findings from pattern stats so that every claim surfaced to the user has a traceable data source.",Given a pattern with confidence >= 55%,When DataAgent.generate() is called,"Then it returns a plain-language finding, supporting evidence, and raw statistics","1. Finding: plain-language summary of the pattern (e.g., 'Your HRV drops 15ms in Board Meetings')
+2. Evidence: list of {dimension, value, weight} for each contributing dimension
+3. Stats: meanHrvDelta, sampleSize, stdDev, pValue
+4. Finding uses direction ('drops'/'rises') and magnitude","- Always speaks in numbers — no interpretation
+- Evidence table shows dimension weights visually
+- pValue computed via one-sample t-test approximation
+- Output stored in DataAgentOutput interface
+- Never speculates on cause — that's Psychologist's job","Shaffer & Ginsberg, 2017",,"M-P3-001, M-P2-005",5,P0,Backlog,"backend, agent, data","[ ] Finding generated for all event types
+[ ] Evidence table correct
+[ ] Stats computed
+[ ] No causal language in output
+[ ] Stored via AgentOutputRepository",This is the 'auditable' layer referenced in the pitch deck.,
+M-P3-003,Phase 3 · Agent Architecture,Data Agent,Statistical Significance Engine,Feature,"As the Data Agent, I want a p-value approximation so that findings surfaced to skeptical exec users have a statistical credibility signal.","Given a pattern with meanHrvDelta, stdHrvDelta, and n occurrences",When buildStats() is called,Then it returns an approximate p-value from a one-sample t-test against H0: delta = 0,"1. t = abs(mean) / (std / sqrt(n))
+2. p approximated via normal CDF (Abramowitz & Stegun)
+3. p < 0.05 → finding is statistically significant
+4. Returned in DataAgentOutput.stats.pValue
+5. Undefined for n < 2 or std = 0","- Not a clinical tool — approximate is acceptable
+- Normal CDF approximation: Abramowitz & Stegun polynomial
+- Display to user as: 'statistically significant at 95% confidence' when p<0.05
+- Do not display raw p-value to user — only significance label",Student's t-test (1908),,M-P3-002,3,P1,Backlog,"backend, statistics, data-agent","[ ] t-stat computed correctly
+[ ] CDF approximation validated
+[ ] p<0.05 threshold tested
+[ ] Edge cases handled (n<2, std=0)",For the CFO and board observer personas.,
+M-P3-004,Phase 3 · Agent Architecture,Data Agent,Data→Psychologist Inter-Agent Signal,Feature,"As the agent pipeline, I want the Data Agent to dispatch a typed payload to the Psychologist when confidence crosses a threshold so that the mechanism analysis only runs when evidence is strong enough.",Given a DataAgentOutput with confidenceScore >= 55,When DataAgent.buildSignalForPsychologist() is called,"Then it returns a DataToPhsychPayload if threshold met, null otherwise","1. Returns null if confidenceScore < 55 (silent level)
+2. Returns DataToPhsychPayload with pattern, signals, ansState, hrvTrend
+3. Urgency field injected by orchestrator before Psych receives it
+4. Payload is typed — Psychologist doesn't accept raw signals","- MIN_CONFIDENCE_TO_SIGNAL = 55 (flagged threshold)
+- Orchestrator injects urgency: low|medium|high based on pattern confidence level
+- hrvTrend computed from last 4+ signals: improving|declining|stable
+- Payload is immutable once dispatched",,,"M-P3-002, M-P3-001",2,P0,Backlog,"backend, agent, pipeline","[ ] Returns null below 55%
+[ ] Payload correctly typed
+[ ] Urgency injected by orchestrator
+[ ] hrvTrend computed correctly",Gate that prevents the pipeline from running on noise.,
+M-P3-005,Phase 3 · Agent Architecture,Psychologist Agent,Root Cause Classification,Feature,"As the Psychologist Agent, I want a 7-node root cause taxonomy so that every pattern is assigned a defensible mechanism from the academic literature.",Given a DataToPhsychPayload with pattern dimensions and matched signals,When classifyRootCause() is called,Then it returns one of 7 root cause types with deterministic logic,"1. authority_neuroception: authority figure present + single attendee
+2. compound_attendee_effect: authority figure + 3+ attendees
+3. anticipatory_threat: hasPreActivation = true
+4. temporal_depletion: event consistently after 16:00
+5. cognitive_load_cascade: finance_review or board_meeting without authority cue
+6. unresolved_prior_conflict: 2+ prior signals with >12ms HRV drop
+7. unknown: default fallback","- Classification is rule-based (not ML) — fully auditable
+- Rules applied in priority order: compound > authority > anticipatory > temporal > unresolved > cognitive > unknown
+- Each root cause maps to a specific framework and self-regulation technique",Polyvagal Theory (Porges 1994); Cognitive Load Theory (Sweller 1988); Barrett TCE (2017); ACT (Hayes 1986),,"M-P3-004, M-P3-001",5,P0,Backlog,"backend, agent, psychology, classification","[ ] All 7 root causes reachable
+[ ] Priority order correct
+[ ] Unit tests for each case
+[ ] Unknown fallback fires correctly",The academic defensibility of the product lives here.,"Rule-based classification is intentional — auditable, pitchable, and doesn't require training data."
+M-P3-006,Phase 3 · Agent Architecture,Psychologist Agent,Hypothesis Generation,Feature,"As the Psychologist Agent, I want hypothesis text generation so that each root cause produces a credible, academically-grounded explanation the user can understand.",Given a rootCause and pattern outcome,When buildHypothesis() is called,Then it returns a 2-3 sentence hypothesis with embedded framework citation,"1. Each of 7 root causes has a distinct hypothesis template
+2. Templates interpolate magnitude (ms delta) and event type dynamically
+3. Framework citation embedded inline (e.g., 'Porges, 1994')
+4. Plain language — no jargon above executive reading level","- Template map: rootCause → hypothesis string with {delta} and {eventType} interpolated
+- Must not use 'problem', 'disorder', 'stress' without context
+- Maximum 3 sentences per hypothesis
+- In Phase 6, replace templates with Claude API generation","MSCI, Polyvagal Theory, Barrett TCE, Cognitive Load Theory",,M-P3-005,3,P0,Backlog,"backend, agent, psychology, nlg","[ ] All 7 hypotheses generated
+[ ] Dynamic interpolation works
+[ ] Citations embedded
+[ ] Readable at exec level",The 'why' surface. The most memorable output for users.,In Phase 6 this becomes Claude-generated. Phase 3 uses templates.
+M-P3-007,Phase 3 · Agent Architecture,Psychologist Agent,Confirmatory Nudge Builder,Feature,"As the Psychologist Agent, I want a one-tap nudge builder so that the user's response both confirms or disconfirms the hypothesis AND triggers an affective labeling therapeutic micro-intervention.",Given a root cause and pattern,When buildNudge() is called,"Then it returns a nudge with 4 tap options, a 4-hour expiry, and a message calibrated to the root cause","1. Nudge has: id, message, 4 options, expiresAt (4hr)
+2. Options: 'Tense/Wired' | 'More than usual' | 'Nothing notable' | 'Something else'
+3. Message varies by root cause (7 variants)
+4. User tap response stored and fed back to confidence engine
+5. Tap IS the therapeutic intervention (affective labeling)","- Affective labeling: naming an emotion reduces amygdala activation (Torre & Lieberman, 2018)
+- 4-hour expiry prevents stale nudges accumulating
+- 'Tense/Wired' or 'More than usual' → confirms hypothesis → +3% confidence bonus
+- 'Nothing notable' → disconfirms → no bonus
+- Nudge rendered as Apple interactive notification","Affective Labeling (Torre & Lieberman, 2018)",POST /app/:userId/nudge-response,M-P3-005,5,P0,Backlog,"backend, agent, ux, notifications","[ ] 4 options correct
+[ ] 4hr expiry enforced
+[ ] Message varies by root cause
+[ ] Response stored
+[ ] Confidence bonus applied",This is the 'therapy in a tap' feature. Core UX differentiator.,The tap is simultaneously data collection AND a clinical intervention. Don't separate them.
+M-P3-008,Phase 3 · Agent Architecture,Psychologist Agent,Self-Regulation Technique Selector,Feature,"As the Psychologist Agent, I want a framework-mapped self-regulation technique for each root cause so that Coach recommendations are grounded in clinical evidence.",Given a rootCause and urgency level,When selectSelfRegulationTechnique() is called,"Then it returns a named technique with step-by-step instructions, framework citation, and duration","1. High urgency always → Physiological Sigh (fastest clinically validated reset)
+2. cognitive_load → Cognitive Offload brain dump (Sweller)
+3. authority_neuroception → ACT Defusion (Hayes)
+4. anticipatory_threat → ACT 5-4-3-2-1 Grounding
+5. temporal_depletion → Ultradian Reset (Kleitman)
+6. Default → Box Breathing (HRV biofeedback)","- Steps must be actionable in <3 minutes (exec time constraint)
+- durationMin field used by Coach to set notification timing
+- Physiological Sigh: double inhale + long exhale (Balban et al. 2023)
+- Technique displayed in Coach output, not Psych output",ACT (Hayes 1986); Cognitive Load Theory (Sweller 1988); Balban et al. 2023; Ultradian Rhythm (Kleitman 1982),,M-P3-005,3,P1,Backlog,"backend, agent, psychology, ux","[ ] All urgency levels covered
+[ ] All root causes mapped
+[ ] Duration correct per technique
+[ ] Steps actionable in <3 min","The 'what to do' layer. Practical, timed, cited.",
+M-P3-009,Phase 3 · Agent Architecture,Psychologist Agent,MSCI Weekly Scorecard,Feature,"As the product, I want a weekly MSCI 4-branch EI scorecard so that users receive a performance-review-style summary of their emotional intelligence development.",Given a week's worth of signals and patterns,When buildWeeklyScorecard() is called,"Then it returns scores for Perceiving, Using, Understanding, and Managing — each with a narrative and delta vs prior week","1. Perceiving: % of signals captured at meaningful physiological moments
+2. Using: % of deep work blocks entered in high HRV state
+3. Understanding: average pattern confidence across active patterns
+4. Managing: inverse of mean post-event recovery time
+5. Overall = equal-weighted average of 4 branches","- MSCI branches: Perceiving (accuracy), Using (facilitation), Understanding (comprehension), Managing (regulation)
+- Scores 0-100 each
+- Delta vs previous week's scorecard
+- User chooses day/time scorecard is delivered (preference setting)
+- Expandable: tap branch → see narrative + data points","MSCI 4-Branch EI Model (Mayer, Salovey, Caruso, 2002)",GET /app/:userId/scorecard,"M-P3-001, M-P2-005",8,P0,Backlog,"backend, agent, scorecard, weekly","[ ] All 4 branches computed
+[ ] Deltas correct vs prior week
+[ ] Narrative generated per branch
+[ ] User time preference respected
+[ ] Expandable format ready",The weekly scorecard is the signature feature. Primary retention mechanic.,Score proxies are intentionally imperfect — they improve with more data. That's the hook.
+M-P3-010,Phase 3 · Agent Architecture,Psychologist Agent,Psych→Coach Inter-Agent Signal,Feature,"As the agent pipeline, I want the Psychologist to dispatch a typed payload to the Coach so that action suggestions are always grounded in a mechanism analysis.",Given a PsychologistAgentOutput,When buildSignalForCoach() is called,"Then it returns a PsychToCoachPayload with hypothesis, rootCause, urgency, and 1-3 tactic suggestions","1. Payload includes: hypothesis, rootCause, urgency, suggestedTactics[]
+2. Tactics include: name, framework, timing (pre|post|during), durationMin, description
+3. Urgency: low | medium | high (injected by orchestrator from confidence level)
+4. Coach receives mechanism — not raw signal data","- Tactics are pre-computed by Psych, not generated by Coach
+- Coach selects from suggestedTactics to build notifications
+- Timing field: pre_event | during_event | post_event | calendar_restructure | habit
+- Max 3 tactics per payload",,,"M-P3-008, M-P3-001",2,P0,Backlog,"backend, agent, pipeline","[ ] Payload typed correctly
+[ ] Max 3 tactics
+[ ] Urgency present
+[ ] Coach receives mechanism, not signals",,
+M-P3-011,Phase 3 · Agent Architecture,Coach Agent,If-Then Suggestion Engine,Feature,"As the Coach Agent, I want to generate suggestions in Gollwitzer if-then format so that every recommendation is action-ready and calendar-linked.",Given a PsychToCoachPayload with tactics,When buildSuggestions() is called,"Then it returns suggestions sorted by impact/effort ratio, each with a Gollwitzer if-then condition","1. Each suggestion has: impactScore (0-100), effortScore (0-100), timing, ifThen{condition,action}
+2. Sorted by impact/effort ratio (highest first)
+3. Calendar restructure suggestions generated at n>=3 occurrences
+4. Habit suggestions generated at strong+ confidence only
+5. Maximum 3 suggestions per output","- Gollwitzer format: 'When [situation], I will [action]'
+- Example: 'When Board Meeting is in 30min + HRV below baseline → do 2min physiological sigh'
+- calendarAction field: add_buffer | reschedule | block_time | move_task
+- Habit suggestions use habit stacking (Clear, 2018)","Implementation Intentions (Gollwitzer, 1999); Atomic Habits (Clear, 2018)",,M-P3-010,5,P0,Backlog,"backend, agent, coach, ux","[ ] If-then format on all suggestions
+[ ] Impact/effort sort correct
+[ ] Calendar suggestions at n>=3
+[ ] Habit suggestions at strong+
+[ ] Max 3 suggestions",The 'what to do next' surface. Most actionable output.,
+M-P3-012,Phase 3 · Agent Architecture,Coach Agent,Push Notification Builder,Feature,"As the Coach Agent, I want to build Apple lock screen notifications so that interventions reach the user at the right physiological moment without requiring app interaction.",Given a PsychToCoachPayload and the user's current biometric state,When buildNotification() is called,"Then it returns a CoachNotification with title, body, optional action label, and if-then framing","1. Notification only fires if urgency >= medium
+2. Title: event type + pattern signal (e.g., 'High-load event pattern detected')
+3. Body: delta magnitude + primary tactic recommendation
+4. actionLabel links to breathing exercise or suggestion
+5. expiresAt: 8hr (auto-dismisses)","- CoachNotification types: hrv_peak | pre_event_buffer | recovery_window | habit_reinforcement
+- ifThen embedded in notification body for pre_event_buffer type
+- Low urgency → no notification (Coach outputs suggestion only)
+- HRV peak notification fires from physiological_threshold trigger directly","Implementation Intentions (Gollwitzer, 1999)",,"M-P3-011, M-P2-008",3,P0,Backlog,"backend, agent, notifications","[ ] Urgency gate works
+[ ] All notification types covered
+[ ] if-then in notification body
+[ ] 8hr expiry enforced
+[ ] HRV peak separate path",The lock screen is the primary product surface for this persona.,
+M-P3-013,Phase 3 · Agent Architecture,Coach Agent,Positive Reinforcement Engine,Feature,"As the Coach Agent, I want a reinforcement signal so that users who enter high-HRV states before high-load events receive immediate positive feedback.",Given a calendar boundary signal where HRV is above baseline,When buildReinforcement() is called,Then it returns a reinforcement message if HRV delta from baseline is positive,"1. Only fires when entryHrvBand = high or very_high
+2. Only fires when hrv_delta_from_baseline > 0
+3. Message references the specific metric and magnitude
+4. Tied to pattern type (e.g., 'Going into Board Meeting above baseline')
+5. No reinforcement if HRV is neutral or below","- Positive reinforcement (Skinner) applied to physiological self-regulation behavior
+- Message: 'Your HRV entering [event] is +X ms above your baseline. Whatever you did before this — it's working.'
+- Reinforcement stored in CoachAgentOutput.reinforcement
+- Shown in mobile app as a success state (not a notification)","Operant Conditioning (Skinner, 1938)",,M-P3-011,2,P1,Backlog,"backend, agent, coach, ux","[ ] HRV gate works
+[ ] Message references metric
+[ ] Not shown as notification
+[ ] Stored in output correctly",Subtle but powerful retention mechanic. People repeat what gets reinforced.,
+M-P3-014,Phase 3 · Agent Architecture,Coach Agent,Coach→Psych Feedback Loop,Feature,"As the agent pipeline, I want intervention outcome tracking so that the Psychologist Agent's hypotheses are refined based on whether Coach suggestions were followed and whether HRV improved.",Given a user response to a Coach suggestion,When the response is recorded via POST /app/:userId/suggestion-response,Then a CoachToPsychFeedback is generated and the pattern's hypothesis confidence is updated,"1. CoachToPsychFeedback: {suggestionId, followed, hrvDeltaAfter?, confirmedMechanism}
+2. If followed=true + HRV improved → confirmedMechanism=true
+3. confirmed mechanism → root cause classification strengthened
+4. Not followed → no change
+5. Response stored for future model refinement","- This is the human-in-the-loop feedback mechanism
+- In Phase 6: feedback refines Claude prompt context
+- In Phase 3: stored as metadata on pattern
+- hrvDeltaAfter: compare next post-event signal vs pattern's meanHrvDelta",Reinforcement Learning from Human Feedback (RLHF) — conceptual,POST /app/:userId/suggestion-response,"M-P3-012, M-P3-005",3,P1,Backlog,"backend, agent, feedback, ml","[ ] Feedback stored
+[ ] confirmedMechanism computed
+[ ] HRV improvement detected
+[ ] Root cause updated",This is the learning loop. What makes the product smarter over time.,
+M-P3-015,Phase 3 · Agent Architecture,Orchestration,Agent Orchestrator,Feature,"As the system, I want an AgentOrchestrator that coordinates the three agents invisibly so that the user receives coherent outputs without knowing three analyses happened.",Given a pattern confidence threshold crossing,When AgentOrchestrator.process() is called,"Then Data → Psych → Coach cascade runs in sequence, storing outputs at each step","1. Data Agent always runs (auditable output)
+2. Psych fires only if confidence >= 55%
+3. Coach fires only if Psych fires
+4. All outputs stored via AgentOutputRepository
+5. Returns OrchestratorResult with all three outputs","- Orchestrator is the only file that imports all three agents
+- Pattern engine fires orchestrator async — non-blocking
+- computeUrgency(): predictive/strong → high, threshold crossed → medium, else → low
+- HRV peak and pre-event triggers have separate orchestrator entry points",,,"M-P3-002, M-P3-006, M-P3-011, M-P3-001",5,P0,Backlog,"backend, agent, orchestration","[ ] Cascade sequence correct
+[ ] Urgency computed correctly
+[ ] All outputs stored
+[ ] HRV peak separate path
+[ ] Pre-event separate path
+[ ] Non-blocking response","The invisible coordination layer. Users feel coherence, not three agents.",
+M-P3-016,Phase 3 · Agent Architecture,Orchestration,Agent Output Repository,Feature,"As the mobile app, I want agent outputs stored and queryable so that the app can display the latest findings, nudges, and suggestions without re-running the pipeline.",Given an AgentOrchestrator run that produces outputs,When outputs are stored via AgentOutputRepository,Then the mobile app can retrieve the latest output for each agent type per user,"1. findLatestDataOutput(userId) → most recent DataAgentOutput
+2. findLatestPsychOutput(userId) → most recent PsychologistAgentOutput
+3. findPendingNudges(userId) → nudges with expiresAt > now (max 5)
+4. findPendingSuggestions(userId) → latest Coach suggestions","- In-memory implementation: list with .reverse().find() pattern
+- Postgres implementation (Phase 7): agent_outputs table with agent_type discriminator
+- Nudge expiry enforced at query time (not deletion)
+- Max 5 pending nudges per user to prevent notification fatigue",,GET /app/:userId/*,M-P3-015,3,P0,Backlog,"backend, infrastructure, storage","[ ] All 4 query methods work
+[ ] Nudge expiry enforced
+[ ] Max 5 nudges
+[ ] In-memory impl passes tests",,
+M-P4-001,Phase 4 · API & Backoffice,Signal API,Signal History Route,Feature,"As the mobile app and backoffice, I want paginated signal history so that users and admins can audit what data has been captured.",Given a userId and pagination params,When GET /signals/:userId/recent is called,Then it returns the most recent signals in reverse chronological order,"1. Returns max 100 signals per page
+2. Includes all trigger types
+3. Sorted newest-first
+4. Includes ansState, hrvPercentile, readinessScore
+5. Auth: user can only see own signals; backoffice can see any","- Default limit: 20, max: 100
+- Include calendarContext when present
+- Exclude sleep.respiratoryRate and sleep.tempDeviation from mobile view (privacy)
+- Backoffice gets full signal including all fields",,GET /signals/:userId/recent,"M-P1-008, M-P1-003",3,P1,Backlog,"backend, api, history","[ ] Pagination works
+[ ] Auth enforced
+[ ] Sorted correctly
+[ ] Privacy fields excluded from mobile",,
+M-P4-002,Phase 4 · API & Backoffice,Mobile App API,App Agent Output Routes,Feature,"As the mobile app, I want a unified set of app routes to retrieve the latest outputs from all three agents so that the UI always shows current data.",Given a userId,"When GET /app/:userId/coach, /psych, or /data is called","Then the latest stored output for that agent is returned, or 404 with a descriptive message","1. GET /app/:userId/coach → CoachAgentOutput
+2. GET /app/:userId/psych → PsychologistAgentOutput
+3. GET /app/:userId/data → DataAgentOutput
+4. 404 if no output yet with message: 'Keep wearing — more data needed'
+5. All routes tagged 'App' in Swagger","- Mobile polls these on app open and when a push notification arrives
+- Consider ETags for cache invalidation (future)
+- Response time target: <50ms (in-memory)
+- No auth in Phase 4 (add JWT in Phase 7)",,GET /app/:userId/coach|psych|data,M-P3-016,3,P0,Backlog,"backend, api, mobile","[ ] All 3 routes return correct shape
+[ ] 404 has descriptive message
+[ ] Tagged in Swagger
+[ ] <50ms response",The app's primary data source for home screen.,
+M-P4-003,Phase 4 · API & Backoffice,Mobile App API,Nudge & Suggestion Routes,Feature,"As the mobile app, I want endpoints for pending nudges and suggestions so that notification badges and home screen cards show the right count and content.",Given pending nudges and suggestions for a user,When GET /app/:userId/nudges and /suggestions are called,Then only non-expired items are returned with count,"1. GET /app/:userId/nudges → {nudges[], count}
+2. GET /app/:userId/suggestions → {suggestions[], count}
+3. Nudges filtered by expiresAt > now
+4. Suggestions from latest Coach output only
+5. Count drives notification badge number","- Nudge response: POST /app/:userId/nudge-response {nudgeId, value}
+- Suggestion response: POST /app/:userId/suggestion-response {suggestionId, followed}
+- Both response routes return confirmation + encouraging message
+- Count = 0 → no badge shown",,GET /app/:userId/nudges|suggestions,M-P3-016,3,P0,Backlog,"backend, api, mobile, notifications","[ ] Expiry filtering works
+[ ] Count correct
+[ ] Response routes store data
+[ ] Encouraging message returned",Badge count drives app re-engagement.,
+M-P4-004,Phase 4 · API & Backoffice,Mobile App API,Weekly Scorecard Route,Feature,"As the mobile app, I want a GET /app/:userId/scorecard route so that the weekly EI scorecard is retrievable with all 4 MSCI branches and narratives.",Given a completed weekly scorecard stored in latest PsychologistAgentOutput,When GET /app/:userId/scorecard is called,"Then it returns the WeeklyScorecard with all branches, deltas, and narratives","1. Returns WeeklyScorecard from latest PsychOutput
+2. 404 if no scorecard yet with message: 'First scorecard after 7 days'
+3. Includes overallScore, overallDelta, branches{perceiving,using,understanding,managing}
+4. Each branch: score, delta, narrative, dataPoints
+5. Includes psychNote and coachRecommendation","- weekEnding date used for display ('Week of Mar 24')
+- overallDelta vs previous week shown as +/- in UI
+- In Phase 7: store scorecard history for trend visualization
+- Generated on user's chosen day/time (preference setting in Phase 5)","MSCI 4-Branch EI Model (Mayer, Salovey, Caruso, 2002)",GET /app/:userId/scorecard,M-P3-009,2,P0,Backlog,"backend, api, scorecard","[ ] Returns correct shape
+[ ] 404 message correct
+[ ] All 4 branches present
+[ ] Deltas computed",Signature feature. Primary weekly retention moment.,
+M-P4-005,Phase 4 · API & Backoffice,Backoffice,Backoffice Auth Guard,Infrastructure,"As the backoffice dashboard, I want API key authentication on all /backoffice/* routes so that platform data is accessible only to the team.",Given a request to any /backoffice/* route,When the x-backoffice-key header is missing or incorrect,Then the server returns 401 Unauthorized,"1. All /backoffice/* routes check x-backoffice-key header
+2. Key compared to BACKOFFICE_API_KEY env variable
+3. Missing header → 401
+4. Wrong key → 401
+5. Correct key → request proceeds","- BACKOFFICE_API_KEY must be set in env
+- Check done in route preHandler hook
+- No JWT for backoffice — API key is sufficient for internal tool
+- Log failed auth attempts with IP",,/backoffice/*,M-P1-002,2,P0,Backlog,"backend, auth, backoffice, security","[ ] 401 on missing key
+[ ] 401 on wrong key
+[ ] Correct key passes
+[ ] Failed attempts logged",Internal tool only. Simple API key is fine for v1.,
+M-P4-006,Phase 4 · API & Backoffice,Backoffice,Platform Stats Dashboard,Feature,"As the MIRR.to team, I want a backoffice stats endpoint so that we can monitor platform health, signal volume, and pattern confidence distribution in real time.",Given platform data in all repositories,When GET /backoffice/stats is called with a valid API key,"Then it returns totalUsers, activeUsers7d, totalSignals, totalPatterns, signalsToday, avgConfidenceScore, and confidenceDistribution","1. totalUsers: count of registered users
+2. activeUsers7d: users with at least 1 signal in last 7 days
+3. totalSignals: all-time signal count
+4. confidenceDistribution: count per level (silent/flagged/surfaced/strong/predictive)
+5. avgConfidenceScore: mean across all active patterns","- Key KPI for product-market fit: % of patterns reaching 'surfaced' level
+- Target: >40% of active users have at least 1 surfaced pattern by day 14
+- Also include CONFIDENCE_BY_OCCURRENCE constants for reference",,GET /backoffice/stats,M-P4-005,3,P1,Backlog,"backend, backoffice, analytics","[ ] All stats computed
+[ ] activeUsers7d correct
+[ ] Distribution correct
+[ ] Auth guard applied",Investor demo endpoint. Prep seed data before any demo.,
+M-P4-007,Phase 4 · API & Backoffice,Backoffice,User Signal & Pattern History,Feature,"As the MIRR.to team, I want per-user signal and pattern history endpoints so that we can investigate individual user journeys and debug pattern detection.",Given a userId in the path,When GET /backoffice/users/:id/signals and /patterns are called,Then they return paginated history with computed confidence levels,"1. GET /backoffice/users/:id/signals → paginated signal list
+2. GET /backoffice/users/:id/patterns → all patterns with confidence level
+3. GET /backoffice/users/:id/confidence-map → eventType×dayOfWeek×hrvBand matrix
+4. Auth guard on all routes
+5. Formatted for readability (ISO dates, human labels)","- Confidence map: 3D matrix showing heat score per context combination
+- Useful for seeing which contexts produce the strongest patterns
+- eventType rows × dayOfWeek columns × entryHrvBand depth",,GET /backoffice/users/:id/*,"M-P4-005, M-P2-005",5,P1,Backlog,"backend, backoffice, analytics","[ ] Pagination on signals
+[ ] Confidence map computed
+[ ] Auth guard applied
+[ ] Formatted correctly",Customer success tool for early users.,
+M-P4-008,Phase 4 · API & Backoffice,Backoffice,Simulation Endpoint,Feature,"As the MIRR.to team, I want a POST /backoffice/simulate endpoint so that we can test predictions for hypothetical contexts without real user data.","Given a hypothetical context (userId, eventType, entryHrv, attendees, dayOfWeek, hour)",When POST /backoffice/simulate is called,"Then it returns the predicted HRV delta, confidence score, and matched pattern","1. Accepts: userId, eventType, entryHrvRmssd, attendeeIds[], dayOfWeek, hourOfDay
+2. Runs predictOutcome() with the hypothetical context
+3. Returns: predictedHrvDelta, confidenceScore, matchedPattern, heatScore, dimensionMatches
+4. Works with seed data for demos
+5. Returns 404 if no matching patterns found","- Primary demo tool: 'Watch what happens when we simulate a Tuesday board meeting for Alex'
+- dimensionMatches shows which dimensions contributed and by how much
+- Use Alex Chen seed data for all demos",,POST /backoffice/simulate,"M-P4-005, M-P2-006",3,P1,Backlog,"backend, backoffice, demo","[ ] Prediction returned
+[ ] Dimension matches shown
+[ ] Seed data usable
+[ ] 404 handled",Key demo endpoint. Prep this for every investor meeting.,
+M-P4-009,Phase 4 · API & Backoffice,Mobile App API,Backoffice User List,Feature,"As the MIRR.to team, I want a paginated user list in backoffice so that we can see who's active and navigate to individual user dashboards.",Given users registered in the system,When GET /backoffice/users is called,"Then it returns a paginated list with id, email, createdAt","1. Paginated: default 20, max 100
+2. Returns: id, email, createdAt
+3. Auth guard applied
+4. Sorted by createdAt desc (newest first)","- In Phase 7: add lastActiveAt and signalCount fields
+- Link from each user to their individual signal/pattern history",,GET /backoffice/users,M-P4-005,2,P2,Backlog,"backend, backoffice","[ ] Pagination works
+[ ] Auth guard applied
+[ ] Sorted correctly",,
+M-P4-010,Phase 4 · API & Backoffice,Mobile App API,Fastify Server Wiring,Infrastructure,"As the engineering team, I want all routes and plugins registered in a single buildServer() function so that the server is testable and entry point is clean.",Given all route modules exist,When buildServer() is called,Then it returns a fully configured Fastify instance with all plugins and routes registered,"1. cors, helmet, rateLimit registered
+2. swagger + swagger-ui registered
+3. All route modules registered with prefixes
+4. Dependency injection via factory (createInMemoryRepositories)
+5. Dev seed loads automatically when SEED != false","- buildServer() is pure — no side effects, no app.listen()
+- index.ts calls buildServer() then app.listen()
+- Rate limit: 100/min per x-user-id header
+- Swagger at /docs, health at /health",,,"M-P1-001, M-P4-005",3,P0,Backlog,"backend, server, infrastructure","[ ] All plugins registered
+[ ] All routes accessible
+[ ] Seed loads in dev
+[ ] buildServer() is pure
+[ ] Health check works",Foundation for testability.,
+M-P4-011,Phase 4 · API & Backoffice,Backoffice,Dev Seed Integration,Infrastructure,"As the engineering team, I want the Alex Chen 3-month dataset to auto-load in dev so that every engineer starts with a fully populated system for testing.",Given mirr_sample_db.json exists in the project root,When the server starts in dev mode (SEED != false),"Then 1,127 signals and all detected patterns are loaded and queryable via all routes","1. seedAlexChen() runs on startup in dev
+2. All 1,127 signals available via GET /signals/:userId/recent
+3. All patterns detected and stored
+4. /backoffice/simulate works against seed data
+5. Skip gracefully if mirr_sample_db.json missing","- Run python3 generate_sample_db.py first to produce the JSON
+- Seed script: src/infrastructure/db/seeds/alexChenSeed.ts
+- Startup log: 'Dev seed loaded: Alex Chen 3-month dataset (1,127 signals)'
+- SEED=false to skip (for CI)",,,"M-P4-010, M-P2-005",2,P0,Backlog,"backend, seed, devex","[ ] Seed auto-loads in dev
+[ ] 1,127 signals accessible
+[ ] Simulate works
+[ ] Skips gracefully if file missing
+[ ] SEED=false disables it",Makes onboarding new engineers instant.,
+M-P5-001,Phase 5 · Mobile & Notifications,Notification Pipeline,APNs Push Pipeline,Feature,"As the Coach Agent, I want an APNs integration so that CoachNotification objects are delivered to the user's iPhone lock screen without requiring the app to be open.",Given a CoachNotification is generated by the orchestrator,When the push pipeline is triggered,Then an Apple Push Notification arrives on the user's device within 5 seconds,"1. Device token registered on first app launch
+2. Notification payload maps from CoachNotification to APNs format
+3. Interactive notifications: 4 tap options for nudges
+4. Silent push for scorecard (no sound)
+5. Rich push for HRV peak (includes magnitude in body)","- APNs HTTP/2 API with JWT auth (not legacy binary protocol)
+- Device tokens stored per userId in UserRepository
+- Nudge notifications: use UNNotificationAction for 4 tap options
+- APNS-push-type: alert for interactive, background for silent
+- Payload limit: 4KB",Apple Push Notification service (APNs),,M-P3-012,8,P0,Backlog,"ios, notifications, apns, infrastructure","[ ] Device token stored
+[ ] Notification delivered <5s
+[ ] Interactive tap options work
+[ ] Silent push works
+[ ] 4KB limit respected",Primary product surface for this persona. Highest priority in Phase 5.,
+M-P5-002,Phase 5 · Mobile & Notifications,Notification Pipeline,Pre-Event Notification Flow,Feature,"As the Coach Agent, I want a pre-event notification that fires at T-35 minutes so that the user has time to apply the suggested intervention before the meeting starts.",Given a pattern with confidence >= surfaced (68%) and an upcoming calendar event,When the trigger engine detects T-35 before an event with a known pattern,Then a pre_event_buffer notification fires with the predicted impact and suggested tactic,"1. Notification fires at T-35 (T-45 if hasPreActivation = true)
+2. Title: '[Event Type] in 30 min'
+3. Body: '[X]ms HRV impact predicted. [Tactic] (Ymin) recommended'
+4. actionLabel: 'Start [tactic name]'
+5. Notification expires after event start time","- Only fires for patterns at surfaced+ confidence (68%+)
+- hasPreActivation → fires at T-45 instead of T-35
+- Body uses pattern's meanHrvDelta for magnitude
+- Tactic is primary pre_event tactic from PsychToCoachPayload","Barrett, Theory of Constructed Emotion (2017)",,"M-P3-012, M-P2-011",5,P0,Backlog,"ios, notifications, coach, ux","[ ] Fires at correct time
+[ ] hasPreActivation adjusts timing
+[ ] Confidence gate (68%+)
+[ ] Body content correct
+[ ] Expires at event start",The 'your body already knows' moment. Key product differentiator.,
+M-P5-003,Phase 5 · Mobile & Notifications,Notification Pipeline,HRV Peak Notification,Feature,"As the Coach Agent, I want an HRV peak notification so that users are alerted when their body is in an optimal state for high-cognitive-demand work.",Given a physiological_threshold signal with positive z-score (HRV above baseline),When the orchestrator detects an HRV peak,Then a performance window notification fires within 60 seconds,"1. Fires when HRV > +1.5 SD above personal baseline
+2. Title: 'Performance window open'
+3. Body: 'Your HRV is [X]ms — above your baseline. High-demand work now will land better.'
+4. actionLabel: 'Block focus time'
+5. 90-minute expiry (ultradian rhythm window)","- Positive threshold crossing triggers this path directly (bypasses Psych agent)
+- 90-minute window: aligns with ultradian performance peak
+- One per day maximum (prevent fatigue)
+- Tap action: deep link to calendar to block time","Ultradian Rhythm Research (Kleitman, 1982)",,"M-P2-008, M-P3-015",3,P1,Backlog,"ios, notifications, performance, ux","[ ] Positive threshold fires correctly
+[ ] 90min expiry
+[ ] 1/day limit
+[ ] Calendar deep link
+[ ] Body content correct","The aspirational notification. Makes users feel capable, not just managed.",
+M-P5-004,Phase 5 · Mobile & Notifications,Notification Pipeline,Nudge Interactive Notification,Feature,"As the Psychologist Agent, I want nudge notifications with 4 inline tap options so that the user can respond to a hypothesis confirmation without opening the app.",Given a PsychologistAgentOutput with a nudge,When the nudge is delivered as an APNs interactive notification,Then the user sees 4 tap options inline on the lock screen,"1. 4 options rendered as UNNotificationAction buttons
+2. User tap triggers POST /app/:userId/nudge-response
+3. Response stored and confidence loop updated
+4. Notification dismissed after tap
+5. 4-hour expiry enforced","- UNNotificationCategory with 4 UNNotificationActions
+- Action identifiers: new_conflict | higher_tension | nothing_happened | other
+- iOS handles display, backend handles storage
+- No app open required for tap response
+- Background fetch updates confidence after response","Affective Labeling (Torre & Lieberman, 2018)",POST /app/:userId/nudge-response,"M-P5-001, M-P3-007",5,P0,Backlog,"ios, notifications, nudge, ux","[ ] 4 tap options rendered
+[ ] Tap triggers API call
+[ ] No app open required
+[ ] Confidence updated after tap
+[ ] 4hr expiry enforced",The one-tap therapy moment. Most clinically innovative surface.,
+M-P5-005,Phase 5 · Mobile & Notifications,Weekly Experience,Weekly Scorecard Delivery,Feature,"As the product, I want the weekly scorecard to be delivered at a time chosen by the user so that it feels like a personal debrief, not an automated report.",Given the user has selected a delivery day and time,When that moment arrives each week,Then a scorecard notification fires and the full MSCI scorecard is available in-app,"1. User selects day (Mon-Sun) and time in preferences
+2. Server schedules scorecard generation at that time
+3. Notification: 'Your weekly EI debrief is ready'
+4. Tap → opens expandable scorecard in app
+5. Scorecard stored for 30 days","- Default: Sunday 8pm (highest open rate for weekly reviews)
+- Scorecard generation runs weekly via BullMQ job (Phase 7)
+- Delivery time stored in UserPreferences (new entity)
+- Expandable: tap each branch → see narrative + supporting data points","MSCI 4-Branch EI Model (Mayer, Salovey, Caruso, 2002)",,"M-P3-009, M-P5-001",5,P0,Backlog,"ios, notifications, scorecard, ux","[ ] User preference stored
+[ ] Delivery at correct time
+[ ] Notification fires
+[ ] Scorecard available in-app
+[ ] Expandable per branch",Primary weekly retention mechanic. Users who see weekly scorecards churn 3x less.,
+M-P5-006,Phase 5 · Mobile & Notifications,Weekly Experience,Scorecard Expandable UI,Feature,"As the user, I want an expandable MSCI scorecard in the app so that I can drill into each EI branch and understand what data drove my scores.",Given a weekly scorecard with 4 branches,When the user views the scorecard screen,"Then they see overall score + delta, 4 branch scores, and can expand each for narrative + data points","1. Header: Overall score + delta vs prior week
+2. 4 branch rows: name, score/100, delta arrow
+3. Tap branch → expand to narrative + dataPoints count
+4. Psych note and Coach recommendation at bottom
+5. Share button (image export of the scorecard)","- Design: dark MIRR theme, amber accents, liquid glass cards per branch
+- Delta displayed as: +3 ▲ or -5 ▼ with color coding
+- Narrative max 3 sentences (readable in 10 seconds)
+- Share: exports as image for LinkedIn/WhatsApp sharing","MSCI 4-Branch EI Model (Mayer, Salovey, Caruso, 2002)",,M-P4-004,5,P1,Backlog,"ios, ui, scorecard, design","[ ] Overall + delta visible
+[ ] 4 branches expandable
+[ ] Narrative readable
+[ ] Share button exports image
+[ ] MIRR theme applied",The visual signature of the product.,
+M-P5-007,Phase 5 · Mobile & Notifications,Weekly Experience,User Notification Preferences,Feature,"As the user, I want to control my notification preferences so that MIRR.to respects my attention and delivers insights when I'm ready to receive them.",Given the preferences screen in the mobile app,When the user adjusts notification settings,Then the backend stores and respects those preferences for all future notifications,"1. Weekly scorecard delivery: day + time picker
+2. Pre-event notifications: on/off toggle
+3. HRV peak notifications: on/off toggle
+4. Nudge notifications: on/off toggle
+5. Notification quiet hours: from/to time range","- Default: all on, quiet hours 22:00–07:00
+- UserPreferences entity stored per userId
+- Backend checks preferences before dispatching APNs
+- Quiet hours enforced server-side (not just iOS)",,PUT /app/:userId/preferences,M-P5-001,3,P1,Backlog,"ios, ux, preferences, notifications","[ ] All preference types stored
+[ ] Quiet hours enforced
+[ ] Pre-event toggle works
+[ ] HRV peak toggle works",Respecting user attention = retention.,
+M-P6-001,Phase 6 · AI Integration,Claude Integration,Anthropic API Client,Infrastructure,"As the agent system, I want an Anthropic API client so that the three agents can delegate natural language generation to Claude without hard-coding prompt logic throughout the codebase.",Given ANTHROPIC_API_KEY and ANTHROPIC_MODEL env vars,When AnthropicClient.complete() is called with a system prompt and user message,"Then it returns a typed response with content, tokenCount, and model used","1. Client wraps @anthropic-ai/sdk
+2. Default model: claude-opus-4-6
+3. Supports streaming (for future live coaching)
+4. Retries on 529 (overloaded) with exponential backoff
+5. Logs token usage per call","- Model: claude-opus-4-6 (ANTHROPIC_MODEL env var)
+- Max tokens: 1024 for findings/hypotheses, 512 for suggestions
+- Temperature: 0.3 for hypothesis (consistency), 0.7 for suggestions (variety)
+- System prompt is the IP moat — keep in env or encrypted store",Anthropic API,,M-P1-002,3,P0,Backlog,"backend, ai, anthropic, infrastructure","[ ] Client wraps SDK correctly
+[ ] Retry logic works
+[ ] Token usage logged
+[ ] Model configurable via env",Foundation for Phase 6 AI features.,
+M-P6-002,Phase 6 · AI Integration,Claude Integration,Agent Prompt Architecture (Option C Brain),Infrastructure,"As the IP layer, I want a structured prompt architecture that combines a curated system prompt (Option A) with RAG-retrieved academic literature (Option B) so that the brain is both defensible and deep.",Given an agent type and context payload,When buildPrompt() is called,"Then it returns a system prompt + user message that encodes the agent's role, frameworks, and the specific user's pattern evidence","1. System prompt encodes: agent persona, framework stack, output format, tone constraints
+2. User message includes: pattern evidence, signal data, root cause, urgency
+3. RAG snippets injected as 'reference context' section
+4. Output format specified as structured JSON (not free text)
+5. Separate prompt builders for Data, Psych, Coach agents","- Option C = heavy Option A (curated system prompt) + Option B (RAG context)
+- System prompts stored as: MIRR_DATA_SYSTEM_PROMPT, MIRR_PSYCH_SYSTEM_PROMPT, MIRR_COACH_SYSTEM_PROMPT env vars
+- RAG context: 2-3 academic paper snippets per root cause
+- Output: always JSON (prevents hallucinated formatting)
+- Max context: 8K tokens per call",Mayer et al. 2002; Porges 1994; Barrett 2017; Gollwitzer 1999,,M-P6-001,8,P0,Backlog,"backend, ai, prompts, ip","[ ] System prompts for all 3 agents
+[ ] RAG context injected
+[ ] JSON output enforced
+[ ] Token budget respected
+[ ] Prompts in secure env vars",The system prompts ARE the product IP. Treat like source code.,Never log system prompts in plaintext. Encrypt in production.
+M-P6-003,Phase 6 · AI Integration,Claude Integration,Dynamic Hypothesis Generation,Feature,"As the Psychologist Agent, I want to replace template-based hypotheses with Claude-generated text so that explanations are contextually specific to each user's unique pattern.","Given a rootCause, pattern evidence, and RAG context",When PsychologistAgent calls Claude with the Psych system prompt,Then Claude returns a hypothesis + mechanismExplained in JSON format,"1. Replace buildHypothesis() template with Claude API call
+2. Input: rootCause, pattern dimensions, meanHrvDelta, occurrences, attendees
+3. Output: {hypothesis: string, mechanismExplained: string}
+4. Fallback to templates on API failure
+5. Only fires at confidence >= flagged (55%)","- Temperature: 0.3 (consistency over creativity for hypothesis)
+- Hypothesis max: 3 sentences
+- mechanismExplained max: 2 sentences
+- Always includes framework citation in output
+- Cache by (rootCause + entryHrvBand + eventType) — same context → same explanation",MSCI; Polyvagal Theory; Cognitive Load; Barrett TCE,,"M-P6-002, M-P3-006",5,P0,Backlog,"backend, ai, psychologist, nlg","[ ] Claude called correctly
+[ ] JSON output parsed
+[ ] Fallback to templates works
+[ ] Cache working
+[ ] Framework citations present",Makes the product feel alive. Biggest qualitative leap.,
+M-P6-004,Phase 6 · AI Integration,Claude Integration,Dynamic Coach Suggestion Generation,Feature,"As the Coach Agent, I want Claude-generated if-then suggestions so that recommendations are hyper-personalized to the user's specific pattern and current context.",Given a PsychToCoachPayload with rootCause and urgency,When CoachAgent calls Claude with the Coach system prompt,Then Claude returns 2-3 suggestions in Gollwitzer format as JSON,"1. Input: rootCause, eventType, urgency, entryHrvBand, attendeePattern
+2. Output: [{title, description, ifThen{condition,action}, impactScore, effortScore, timing}]
+3. Temperature: 0.7 (variety in suggestions)
+4. Max 3 suggestions per call
+5. Fallback to rule-based suggestions on failure","- Gollwitzer format enforced in system prompt: 'When [situation], I will [action]'
+- Suggestions must be actionable in <5 minutes
+- Coach system prompt includes user's historical pattern data as context
+- Sort by impact/effort ratio before returning","Implementation Intentions (Gollwitzer, 1999)",,"M-P6-002, M-P3-011",5,P0,Backlog,"backend, ai, coach, nlg","[ ] Claude called correctly
+[ ] JSON output parsed
+[ ] Max 3 suggestions
+[ ] Gollwitzer format enforced
+[ ] Fallback works",,
+M-P6-005,Phase 6 · AI Integration,AI Depth Layer,RAG Framework Literature,Feature,"As the agent system, I want a RAG layer over academic literature so that Claude's outputs reference real papers, not fabricated citations.",Given a rootCause or topic keyword,When retrieveContext(rootCause) is called,"Then it returns 2-3 relevant academic snippet objects with author, year, and verbatim excerpt","1. Literature store: 20-30 curated paper excerpts
+2. Retrieval: keyword match on rootCause + eventType
+3. Returns: [{author, year, title, excerpt, relevanceScore}]
+4. Injected into Claude prompt as 'Reference Context:' section
+5. Claude instructed to cite from this context only","- Curated papers: Porges 1994, Barrett 2017, Gollwitzer 1999, Sweller 1988, Mayer et al. 2002, Torre & Lieberman 2018, Balban et al. 2023, Lehrer & Ginsberg 2014
+- Store as JSON in src/infrastructure/rag/literature.json
+- Simple keyword matching is sufficient (v1)
+- Phase 7+: replace with vector embeddings",Multiple frameworks (see literature store),,M-P6-001,5,P1,Backlog,"backend, ai, rag, academic","[ ] 20+ paper excerpts stored
+[ ] Retrieval by rootCause works
+[ ] Injected into prompts correctly
+[ ] Citations verifiable",Makes the product pitchable as science-backed. Not just vibes.,Start with 8-10 key papers. Expand over time.
+M-P6-006,Phase 6 · AI Integration,AI Depth Layer,Confidence-Gated AI Invocation,Feature,"As the system, I want AI calls gated by confidence level so that we don't spend API budget on low-evidence patterns and don't generate explanations the data doesn't support.",Given a pattern update event,When the orchestrator decides whether to invoke Claude,Then Claude is only called when confidence >= flagged (55%) AND urgency >= medium,"1. Below 55%: no AI call — Data Agent stores raw stats only
+2. 55-67% (flagged): Data Agent + Psych with templates (no Claude)
+3. 68%+ (surfaced): full Claude pipeline
+4. Emergency override: high urgency always triggers Claude
+5. API call budget tracked per user per day","- Daily budget: max 10 Claude calls per user per day
+- Soft limit: warn at 8, hard stop at 10
+- Log every call: model, tokens, rootCause, confidenceScore
+- Phase 7: optimize with prompt caching",,,"M-P6-001, M-P3-015",3,P1,Backlog,"backend, ai, cost-control, gating","[ ] Confidence gate correct
+[ ] Budget tracking works
+[ ] Hard stop at 10 calls/user/day
+[ ] Logging complete",Cost control is product survival. Gate hard.,
+M-P6-007,Phase 6 · AI Integration,AI Depth Layer,Personalization Feedback Loop,Feature,"As the product, I want user nudge responses and suggestion outcomes to feed back into Claude's context so that hypotheses become more accurate over time for each individual.",Given a history of confirmed and disconfirmed hypotheses for a user,When Claude is invoked for that user,"Then the prompt includes: confirmed root causes, disconfirmed root causes, and response history","1. User's confirmed root causes injected as 'Confirmed patterns:' in system prompt
+2. Disconfirmed root causes injected as 'Ruled out:' section
+3. Suggestion follow rate included as context
+4. Max 5 recent confirmations/disconfirmations included
+5. Personalization context updated after each nudge response","- UserHistory entity: {confirmedRootCauses[], disconfirmedRootCauses[], suggestionFollowRate}
+- Injected as additional context block in system prompt
+- Not stored in vector DB — structured JSON is sufficient
+- This is the mechanism that makes MIRR.to smarter with use",Reinforcement Learning from Human Feedback (conceptual),,"M-P6-003, M-P3-014",5,P1,Backlog,"backend, ai, personalization, feedback","[ ] UserHistory entity stored
+[ ] Injected into prompts
+[ ] Confirmed/disconfirmed tracked
+[ ] Follow rate tracked","The learning flywheel. The longer a user stays, the more accurate MIRR.to becomes.",
+M-P7-001,Phase 7 · Production Hardening,Database,Postgres Repository Implementation,Infrastructure,"As the production system, I want Postgres repository implementations so that data persists across restarts and scales beyond a single process.",Given DB_TYPE=postgres in env,When the server starts,Then all repositories use Postgres via the same interfaces as in-memory implementations,"1. PostgresSignalRepository implements SignalRepository
+2. PostgresPatternRepository implements PatternRepository
+3. PostgresBaselineRepository implements BaselineRepository
+4. PostgresAgentOutputRepository implements AgentOutputRepository
+5. Zero domain code changes required","- Use pg library (not an ORM)
+- Connection pool: min 2, max 20
+- Table per repository: signals, patterns, baselines, agent_outputs
+- JSONB columns for nested objects (hrv, tags, calendarContext)
+- Indexes: (userId, capturedAt) on signals; (userId, eventType) on patterns",,,M-P1-003,8,P0,Backlog,"backend, database, postgres","[ ] All interfaces implemented
+[ ] Connection pooling configured
+[ ] JSONB columns indexed
+[ ] Zero domain changes
+[ ] Migrations run cleanly",Production blocker. Must be done before launch.,Don't use an ORM. Raw pg gives full control over JSONB queries.
+M-P7-002,Phase 7 · Production Hardening,Database,SQLite Repository Implementation,Infrastructure,"As the engineering team, I want a SQLite repository implementation so that local development uses a persistent file DB without requiring a running Postgres instance.",Given DB_TYPE=sqlite in env,When the server starts,Then all repositories use SQLite with the same schema as Postgres,"1. SQLiteSignalRepository implements SignalRepository
+2. All 4 repositories implemented
+3. DB file: mirr.db in project root
+4. Schema matches Postgres (JSON columns stored as TEXT)
+5. Better-sqlite3 for sync API (simpler in-process)","- Use better-sqlite3 (synchronous API — much simpler)
+- JSON stored as TEXT (JSON.stringify/parse)
+- Same migrations work on SQLite via minor dialect adjustments
+- DB_TYPE=sqlite is default when NODE_ENV=development",,,M-P1-003,5,P1,Backlog,"backend, database, sqlite, devex","[ ] All interfaces implemented
+[ ] mirr.db created automatically
+[ ] Schema matches Postgres
+[ ] No Postgres required in dev",DevEx improvement. Engineers shouldn't need Docker to run the backend.,
+M-P7-003,Phase 7 · Production Hardening,Database,Database Migration System,Infrastructure,"As the engineering team, I want a database migration system so that schema changes are applied consistently across dev, staging, and production.",Given schema changes in a new migration file,When npm run migrate is executed,Then the migration runs idempotently and the schema is updated,"1. Migrations stored in src/infrastructure/db/migrations/
+2. Each migration: {up, down} functions
+3. migrations_log table tracks applied migrations
+4. Idempotent: run twice = no error
+5. npm run migrate:rollback reverts last migration","- Use node-pg-migrate or custom migration runner
+- File naming: 001_initial_schema.ts, 002_add_indexes.ts
+- Run on startup in production (safe for idempotent migrations)
+- Always test rollback before deploying",,,M-P7-001,5,P0,Backlog,"backend, database, migrations","[ ] Migrations idempotent
+[ ] Log table tracks state
+[ ] Rollback works
+[ ] Runs on startup in production",Schema chaos prevention.,
+M-P7-004,Phase 7 · Production Hardening,Security,JWT Authentication,Feature,"As the API, I want JWT authentication on all /app/* and /signals/* routes so that only authenticated users can access their own data.",Given a valid JWT in the Authorization header,When any protected route is called,Then the request proceeds and userId is extracted from the token,"1. POST /auth/login returns JWT (HS256)
+2. JWT payload: {userId, email, iat, exp}
+3. All /app/* and /signals/* routes require valid JWT
+4. userId from JWT used for all queries (prevents IDOR)
+5. Token expiry: 24h access, 30d refresh","- Use @fastify/jwt
+- MIRR_JWT_SECRET in env
+- Refresh token stored in UserRepository
+- IDOR prevention: req.userId must match route :userId param
+- /backoffice/* uses API key only (not JWT)",,POST /auth/login,M-P1-002,5,P0,Backlog,"backend, security, auth, jwt","[ ] JWT issued on login
+[ ] Protected routes enforce JWT
+[ ] IDOR prevention works
+[ ] Refresh token implemented
+[ ] Expiry enforced",Required before any user data can be stored.,
+M-P7-005,Phase 7 · Production Hardening,Security,Rate Limiting Tuning,Feature,"As the API, I want production-tuned rate limits so that abuse and runaway wearable clients don't exhaust server resources or AI API budget.",Given a client sending requests,When requests exceed the rate limit,Then the server returns 429 with Retry-After header,"1. /signals/ingest: 60 req/min per userId (wearable sync cadence)
+2. /app/* routes: 30 req/min per userId (mobile polling)
+3. /backoffice/*: 120 req/min per IP (internal tool)
+4. AI-invoking routes: 10 req/hour per userId (Claude budget)
+5. 429 response includes Retry-After header","- Use @fastify/rate-limit with per-route config
+- Key: x-user-id header (fall back to IP)
+- Store rate limit state in Redis (not in-memory for multi-instance)
+- Wearables retry with exponential backoff — Retry-After header is critical",,,M-P1-001,3,P0,Backlog,"backend, security, rate-limiting","[ ] Per-route limits correct
+[ ] 429 with Retry-After
+[ ] Redis for distributed state
+[ ] AI routes limited separately",Claude API budget is real money. Hard limits.,
+M-P7-006,Phase 7 · Production Hardening,Infrastructure,Background Job Queue (BullMQ),Infrastructure,"As the production system, I want BullMQ for async jobs so that agent pipeline runs, wearable syncs, and scorecard generation don't block HTTP responses.",Given a pattern confidence threshold crossing or a scheduled time,When a job is enqueued,Then it runs asynchronously with retry logic and the HTTP response has already returned,"1. Queues: signal-processing, agent-pipeline, wearable-sync, scorecard-generation
+2. Retry: 3 attempts with exponential backoff
+3. Failed jobs logged to dead-letter queue
+4. Scorecard generation runs on weekly cron (user's chosen time)
+5. Wearable sync runs every 15 minutes","- BullMQ requires Redis
+- Worker processes can scale independently of HTTP server
+- Job payload: minimal (IDs only — fetch fresh data in worker)
+- Use BullMQ's built-in job scheduling for scorecard cron
+- Monitor via Bull Board (simple web UI)",,,"M-P3-015, M-P7-005",8,P1,Backlog,"backend, infrastructure, queue, async","[ ] All 4 queues defined
+[ ] Retry logic correct
+[ ] Dead-letter queue set up
+[ ] Scorecard cron works
+[ ] Bull Board accessible",Production scalability requirement.,
+M-P7-007,Phase 7 · Production Hardening,Infrastructure,Monitoring & Observability,Infrastructure,"As the engineering team, I want structured logging, error tracking, and health monitoring so that production issues are detected and diagnosed quickly.",Given the production server running,When errors or performance degradation occur,Then alerts fire within 5 minutes and logs contain enough context to diagnose,"1. Pino structured logging on all routes
+2. Sentry error tracking (uncaught exceptions + promise rejections)
+3. /health endpoint includes: uptime, DB status, queue depth, last signal timestamp
+4. Alert on: error rate >1%, /health failure, queue depth >1000
+5. Claude API token usage logged per user per day","- Log fields: requestId, userId, route, durationMs, statusCode
+- Sensitive data (HRV values) masked in logs
+- Sentry sampling: 100% errors, 10% transactions
+- Health check should complete in <100ms",,GET /health,M-P1-001,5,P1,Backlog,"backend, monitoring, observability","[ ] Structured logs in production
+[ ] Sentry captures errors
+[ ] /health includes DB + queue
+[ ] Alerts configured
+[ ] Token usage logged",You can't fix what you can't see.,Mask HRV data in logs — it's medical-adjacent data.
+M-P7-008,Phase 7 · Production Hardening,Infrastructure,Load Testing & Performance Validation,Infrastructure,"As the engineering team, I want load tests so that we know the system's breaking point before users find it.",Given the production-equivalent environment,When k6 load tests are executed,Then all routes respond within SLO under 100 concurrent users,"1. POST /signals/ingest: p99 < 100ms at 100 RPS
+2. GET /app/:userId/coach: p99 < 50ms at 100 concurrent
+3. Pattern engine: processes 1000 signal pairs in <5 seconds
+4. Agent pipeline: end-to-end <2 seconds (async)
+5. No errors under sustained 60-min load","- Use k6 for load testing
+- Test scenarios: wearable burst sync (100 signals/user in 1 min), morning peak (1000 users waking within 30 min window)
+- Profile pattern engine with 10k patterns in repo
+- Benchmark Welford update vs full recompute",,,"M-P7-001, M-P7-006",5,P2,Backlog,"backend, performance, testing","[ ] k6 scripts written
+[ ] All SLOs pass
+[ ] Pattern engine profiled
+[ ] Morning peak scenario passes",Run before onboarding first 100 users.,

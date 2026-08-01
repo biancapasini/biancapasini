@@ -1,0 +1,754 @@
+Card_ID,Phase,Epic,Feature,Story_Type,User_Story,BDD_Given,BDD_When,BDD_Then,Acceptance_Criteria,Technical_Notes,Technical_Component,Framework_Reference,API_Endpoint,Dependencies,Story_Points,Priority,Status,Labels,Definition_of_Done,PM_Notes,Dev_Notes
+UI-P1-001,UI-Phase 1 · Design System,Design System,Design Tokens & Color System,Design System,"As the design team, I want a single source of truth for all visual tokens so that every screen maintains brand consistency without manual coordination.",Given a freshly cloned repo with no design tokens,"When a designer or dev references a color, spacing, or radius value",Then they pull from a typed token file — never from a hardcoded hex or pixel value,"1. tokens.ts exports: colors, spacing (4px grid), radius, shadows, typography
+2. Dark-only mode (MIRR.to is dark-first)
+3. Amber #F5A623 is the primary action color
+4. Semantic aliases: surface, background, border, muted, text, accent
+5. Token file passes snapshot test — no accidental regressions","- React Native: StyleSheet with ThemeContext
+- Tokens as const objects with TypeScript 'as const'
+- Semantic layer on top of primitives (e.g. surface = gray[900])
+- Export to web CSS custom properties for backoffice parity
+- No Tailwind — custom token system only",Design System / Tokens,"Figma Variables Sync, Style Dictionary",,,3,P0,Backlog,"design-system, tokens, foundation","[ ] tokens.ts exported and importable
+[ ] Snapshot test passes
+[ ] Dark-mode-first confirmed
+[ ] Amber accent verified
+[ ] Used in ≥1 real component",Foundation for every other UI card. Must ship before any screen work.,Export CSS custom properties for backoffice (web) parity.
+UI-P1-002,UI-Phase 1 · Design System,Design System,Typography & Spacing Scale,Design System,"As a developer, I want a typed typography system with defined scale and line-height rules so that text is always readable and consistent across devices.",Given the design token system is in place,When a component renders any text element,"Then it uses a named text style (e.g. heading1, bodyMd, caption) — never ad-hoc fontSize","1. Text styles: display, heading1-3, bodyLg, bodyMd, bodySm, caption, label, mono
+2. Line-heights and letter-spacing defined per style
+3. SF Pro on iOS, Inter on web — fallback chain documented
+4. Spacing scale: 4, 8, 12, 16, 24, 32, 48, 64
+5. Minimum touch target 44×44pt enforced via lint rule","- React Native Text component wrapped in <MText variant='bodyMd'>
+- Spacing as tokens.spacing.md (never magic numbers)
+- Line-height ratio 1.5× for body, 1.2× for headings
+- Accessibility: Dynamic Type support on iOS",Design System / Typography,"Apple HIG Typography, Material Type Scale",,UI-P1-001,2,P0,Backlog,"design-system, typography, accessibility","[ ] All text variants render correctly on iPhone SE (small screen)
+[ ] Dynamic Type tested at 3 sizes
+[ ] Mono variant used for HRV numbers
+[ ] Spacing scale documented",Pair with UI-P1-001 — tokens and type scale ship together.,Use SF Mono for HRV/numeric values (feels scientific).
+UI-P1-003,UI-Phase 1 · Design System,Design System,Core Component Library,Component,"As the engineering team, I want a base set of reusable UI components so that screens are built from composable primitives — not one-off implementations.",Given the design tokens and type scale are shipped,When a developer builds any screen,"Then they reach for Button, Card, Badge, Chip, Divider, Avatar, BottomSheet, Icon from the component library","1. Components: Button (primary/ghost/danger), Card, Badge (priority levels), Chip, Divider, Avatar, BottomSheet (react-native-bottom-sheet), Icon wrapper (SF Symbols + custom SVGs)
+2. Each component accepts a testID prop for E2E testing
+3. All interactive components meet 44pt minimum touch target
+4. Animated press states (scale 0.97 on tap)
+5. Storybook-equivalent demo screen in dev mode","- React Native + Reanimated 3 for press animations
+- react-native-bottom-sheet for modal sheets
+- @expo/vector-icons or custom SVG icon set
+- TestID convention: [componentName]-[variant]-[context]",Design System / Components,"React Native Docs, Reanimated 3",,"UI-P1-001,UI-P1-002",5,P0,Backlog,"design-system, components, reusable","[ ] All 8 components render in dev demo screen
+[ ] Press animations fire on all interactive components
+[ ] Touch targets ≥44pt verified
+[ ] testID on all interactive elements",Blocks all screen work. Ship by end of Phase UI-1.,"Keep BottomSheet reusable — it's used in nudges, coach, and patterns."
+UI-P1-004,UI-Phase 1 · Design System,Onboarding,Welcome & Value Proposition Screen,Screen,"As a new executive user, I want a compelling first-run screen so that I immediately understand what MIRR.to does and feel motivated to connect my wearable.",Given the user opens the app for the first time,When the welcome screen renders,Then it communicates the core value prop in ≤3 screens with no sign-in wall,"1. 3-page swipeable intro: 'Your body knows before you do' / 'We read the signals' / 'We coach the moment'
+2. Each page: full-bleed dark illustration + 1 headline + 1 sentence
+3. Skip button always visible
+4. CTA on page 3: 'Connect wearable'
+5. Animations: fade-in per element, horizontal swipe between pages","- React Native FlatList with pagingEnabled for swipe
+- Illustrations: SVG or Lottie (no stock photos)
+- Page dots component
+- No network calls on this screen
+- Persisted via AsyncStorage: 'onboarding_seen'",Onboarding / Welcome,"Lottie React Native, Apple HIG Onboarding",,"UI-P1-001,UI-P1-002,UI-P1-003",3,P1,Backlog,"onboarding, first-run, marketing","[ ] 3 pages render
+[ ] Swipe gesture works
+[ ] Skip navigates to auth
+[ ] 'Connect wearable' CTA navigates correctly
+[ ] Not shown again after first complete",Copy is critical — work with founder to finalize the 3 headlines.,Lottie preferred over static SVG for the 'heartbeat' metaphor.
+UI-P1-005,UI-Phase 1 · Design System,Onboarding,Wearable Connection Flow,Screen,"As a new user, I want a guided flow to connect my Apple Watch, Oura Ring, or Garmin so that MIRR.to can start reading my biometric data immediately.",Given the user taps 'Connect wearable' from the welcome screen,When they select their device type and complete the pairing steps,Then the app confirms successful data access and shows first HRV reading,"1. Device picker: Apple Watch (HealthKit), Oura (OAuth), Garmin (OAuth)
+2. Per-device: step-by-step illustrated guide (3-4 steps)
+3. Permission check: HealthKit entitlement verified before proceeding
+4. Success state: animated checkmark + 'First reading incoming'
+5. Error state: clear recovery message per failure type (denied permission, API error, no device found)","- HealthKit: react-native-health or expo-health
+- Oura / Garmin: OAuth2 PKCE flow, tokens stored in SecureStore
+- Retry logic on API timeout (max 3 attempts)
+- Wearable type persisted to user profile via POST /users/:id/wearable",Onboarding / Wearable,"HealthKit HIG, Oura API v2, Garmin Health API",POST /users/:id/wearable,UI-P1-003,8,P0,Backlog,"onboarding, wearable, healthkit, oauth","[ ] All 3 device types shown
+[ ] HealthKit permission dialog fires
+[ ] Oura OAuth completes successfully
+[ ] First HRV reading appears in success state
+[ ] Denied permission shows recovery UI",Highest-risk card in P1 — HealthKit sandbox is finicky. Start here.,Use SecureStore (Expo) for OAuth tokens — never AsyncStorage for secrets.
+UI-P1-006,UI-Phase 1 · Design System,Onboarding,System Permissions Gate,Screen,"As the app, I want to request Health, Calendar, and Notification permissions in a single coherent flow so that users understand why each permission is needed before the OS dialog appears.",Given the user has connected their wearable,When the permissions screen renders,Then each permission is explained with a single clear benefit sentence before the OS prompt fires,"1. Three permission cards: Health ('We read your HRV and sleep'), Calendar ('We link events to your body's response'), Notifications ('We nudge you at the right moment')
+2. Each card has Allow / Skip button
+3. OS dialog fires after user taps Allow
+4. Skipped permissions are re-prompted once in-context
+5. Permission state stored and surfaced in Settings","- expo-calendar for Calendar access
+- expo-notifications for push token
+- react-native-health for HealthKit
+- All permissions requested sequentially (not simultaneously)
+- Store grant/deny state in user profile",Onboarding / Permissions,"Apple HIG Permission Patterns, expo-permissions",POST /users/:id/permissions,UI-P1-005,3,P1,Backlog,"onboarding, permissions, privacy","[ ] Each permission pre-prompts before OS dialog
+[ ] Skip works for each
+[ ] State stored correctly
+[ ] Re-prompt logic fires in context",Apple rejects apps that show the OS dialog without pre-prompt context.,Calendar permission is optional — never block on it.
+UI-P1-007,UI-Phase 1 · Design System,Onboarding,7-Day Baseline Calibration Screen,Screen,"As a new user, I want to understand that MIRR.to needs 7 days of data before patterns emerge so that I set realistic expectations and don't churn before the insights appear.",Given the user has granted wearable and notification permissions,When the calibration screen renders,Then it shows a 7-step progress visualization and updates daily as data arrives,"1. 7-circle progress track — one circle per day filled as data arrives
+2. Animated fill (Reanimated 2) when a new day completes
+3. 'Day X of 7 — your baseline is forming' copy updates daily
+4. Below: what MIRR.to will learn (3 bullet teaser)
+5. CTA on day 7: 'Your first insight is ready →'","- Push notification on day 7 completion
+- Progress fetched from GET /users/:id/calibration
+- Persist last-seen state locally (no spinner on re-open)
+- Skeleton loader while fetching",Onboarding / Calibration,"Reanimated 2, Lottie",GET /users/:id/calibration,"UI-P1-005,UI-P1-006",3,P1,Backlog,"onboarding, calibration, progress, retention","[ ] 7-circle tracker renders
+[ ] Fill animation fires on new day
+[ ] Day count updates from API
+[ ] Day-7 CTA navigates to Insights
+[ ] Push notification fires on completion",Biggest churn point in the product — copy must be excellent.,Use confetti Lottie on day 7 completion. Executive users love it ironically.
+UI-P1-008,UI-Phase 1 · Design System,Auth,Biometric Auth & SSO Login,Screen,"As a returning user, I want to authenticate with Face ID or SSO so that logging in feels frictionless and appropriate for an executive context.",Given the user opens the app after the initial setup,When they reach the auth screen,"Then Face ID / Touch ID authenticates them in under 1 second, with SSO as a fallback","1. Primary: Face ID / Touch ID via expo-local-authentication
+2. Fallback: SSO (Google Workspace, Microsoft Entra)
+3. JWT stored in SecureStore with 30-day refresh cycle
+4. Biometric re-prompt if token expired
+5. No email/password auth — executives don't want it","- expo-local-authentication
+- expo-auth-session for OAuth/SSO
+- JWT refresh via POST /auth/refresh
+- Auto-login if valid token exists (no auth screen shown)
+- Biometric setup prompt on first post-onboarding open",Auth / Security,"expo-local-authentication, OAuth 2.0 PKCE","POST /auth/token, POST /auth/refresh",UI-P1-005,5,P0,Backlog,"auth, biometric, sso, security","[ ] Face ID authenticates returning user
+[ ] SSO flow completes
+[ ] Expired token triggers re-auth
+[ ] No password field anywhere in the app
+[ ] SecureStore used for JWT",SSO provider list must be confirmed with target customers (usually Google Workspace).,Never store JWT in AsyncStorage — SecureStore only.
+UI-P1-009,UI-Phase 1 · Design System,Navigation,App Navigation Shell & Tab Bar,Screen,"As a user, I want a persistent bottom tab bar so that I can move between Home, Insights, Coach, and Score screens without losing context.",Given the user is authenticated and past calibration,When they tap any tab,Then the screen transitions in under 150ms with no layout shift,"1. 4 tabs: Home (pulse icon), Insights (chart), Coach (lightning), Score (brain)
+2. Active tab: amber icon + amber dot indicator
+3. Inactive: muted gray
+4. Tab bar hidden on scroll-down, revealed on scroll-up (like Instagram)
+5. Badge on Coach tab when new suggestions are available","- React Navigation 6 + Bottom Tabs
+- Haptic feedback on tab change (Haptics.selectionAsync)
+- Tab bar hides/shows via Animated.Value tracking scroll
+- Badge count from GET /users/:id/suggestions (unread count)
+- Deep-link support for push notification routing",Navigation / Shell,"React Navigation 6, Expo Haptics",GET /users/:id/suggestions,UI-P1-003,4,P0,Backlog,"navigation, shell, tabs, deep-link","[ ] 4 tabs navigate correctly
+[ ] Active state renders
+[ ] Hide-on-scroll works
+[ ] Badge count updates
+[ ] Deep links route to correct screen",Finalize icon set before this card starts — icons are load-bearing for UX feel.,Use Haptics.selectionAsync (light) on tab switch — not impact.
+UI-P2-001,UI-Phase 2 · Home & Dashboard,Home Screen,Home Screen Shell & Today Card,Screen,"As an executive user, I want to open the app and immediately see my biometric state and today's calendar context so that I can calibrate before my first meeting.",Given the user opens the Home tab,When the screen loads,"Then I see my current HRV ring, polyvagal state, and the next 3 calendar events within 1 second","1. Full-screen dark layout with greeting (time-aware: 'Good morning, Alex')
+2. HRV Ring Component centered at top
+3. Polyvagal State Badge below ring
+4. 'Today's Events' horizontal scroll — 3 upcoming events
+5. 'Next event in X min' countdown
+6. Pull-to-refresh updates all data","- Parallel API calls: GET /users/:id/data + GET /users/:id/coach
+- Skeleton loaders while fetching (no spinners)
+- Error state: 'Wearable not syncing — check Apple Health'
+- Greeting based on hour: morning/afternoon/evening",Home / Dashboard,"React Native Skeleton, Reanimated 2",GET /users/:id/data,"UI-P1-009,UI-P2-002,UI-P2-003",5,P1,Backlog,"home, dashboard, hrv, calendar","[ ] HRV Ring renders with live data
+[ ] Polyvagal badge shows correct state
+[ ] Next 3 events appear
+[ ] Pull-to-refresh works
+[ ] Skeleton loader visible during fetch",This is the screen most executives will judge the product by. Invest in the visual hierarchy.,Time-aware greeting uses device time — no server call needed.
+UI-P2-002,UI-Phase 2 · Home & Dashboard,Home Screen,HRV Ring Component,Component,"As an executive, I want a glanceable HRV ring so that I can immediately see whether I'm above or below my personal baseline without reading a number.",Given the Home screen renders,When HRV data is available,Then the ring fills proportionally to baseline percentage and changes color based on deviation,"1. Ring = arc from 0° to 270° (270° = baseline)
+2. Color: green >+10ms, amber -10 to +10ms, red <-10ms from baseline
+3. Center: HRV number in mono font + 'ms' unit
+4. Below number: delta chip '−14ms vs baseline' or '+6ms'
+5. Entry animation: arc sweeps in over 800ms on screen mount
+6. Pulse animation: gentle opacity breathe every 3s when live","- Reanimated 2 SVG arc path animation
+- react-native-svg for the ring
+- Color derived from (currentHRV - baseline) / baseline thresholds
+- Baseline from GET /users/:id/data response
+- Export as <HRVRing hrv={} baseline={} /> — pure presentational",Home / Components,"Reanimated 2, react-native-svg",,"UI-P1-001,UI-P1-002",5,P0,Backlog,"hrv, ring, animation, biometric","[ ] Arc sweep animation fires on mount
+[ ] Color changes at correct thresholds
+[ ] Mono font for number
+[ ] Delta chip shows correctly
+[ ] Pulse animation runs when live
+[ ] Renders correctly with no data (skeleton state)",The HRV ring IS the product's visual identity — quality matters enormously here.,The 270° arc (not full circle) leaves room for the state badge below.
+UI-P2-003,UI-Phase 2 · Home & Dashboard,Home Screen,Polyvagal State Badge,Component,"As a user, I want a plain-language ANS state indicator so that I understand my nervous system state without needing to know what HRV means.",Given the Home screen renders,When polyvagal state data is available from the API,Then a colored pill badge shows one of: Regulated · Alert · Withdrawn · Shifting,"1. States map: ventral_vagal → 'Regulated' (green), sympathetic → 'Alert' (amber), dorsal_vagal → 'Withdrawn' (muted blue), transitioning → 'Shifting' (purple)
+2. Badge: colored dot + state label + tooltip icon
+3. Tap tooltip: bottom sheet explaining the state in ≤40 words
+4. Micro-animation: badge fades in 200ms after ring animation
+5. Badge color matches ring color theme","- State derived from psychologistAgent output via GET /users/:id/psych
+- Tooltip bottom sheet uses shared BottomSheet component
+- Tap haptic: Haptics.impactAsync(LIGHT)
+- No jargon in tooltip — Barrett/Porges theory abstracted away",Home / Components,"Polyvagal Theory (Porges 1994), Barrett TCE",GET /users/:id/psych,UI-P2-002,3,P1,Backlog,"polyvagal, ansstate, badge, education","[ ] All 4 states render with correct color
+[ ] Tooltip sheet opens on tap
+[ ] No jargon in user-facing copy
+[ ] Haptic fires on tap
+[ ] Badge animates in after ring",Copy for each tooltip must be signed off by founder — it's the science translation layer.,Do not use medical language in the badge or tooltip. 'Regulated' not 'ventral vagal'.
+UI-P2-004,UI-Phase 2 · Home & Dashboard,Home Screen,Daily Timeline — Events + HRV Overlay,Screen,"As a user, I want to scroll through today's events and see my HRV context for each so that I can retrospectively understand how my body responded to my day.",Given the user scrolls below the HRV ring on Home,When today's calendar events load,"Then each event card shows event type, time, attendees, and a mini HRV sparkline for that period","1. Vertical timeline: event cards sorted by time
+2. Each card: event title, time, attendee count, HRV mini-chart (50px tall)
+3. HRV mini-chart: green/red line vs baseline for that event window
+4. Future events: greyed out with countdown
+5. Past events with patterns: amber dot indicator","- Events from calendar permission + enriched by /data endpoint
+- Mini-chart: SVG line chart (react-native-svg) with 60 data points max
+- Tap on past event: opens Pattern Detail drawer (UI-P4-003)
+- Tap on future event: opens Pre-Event Coach Brief (UI-P5-005)",Home / Timeline,"react-native-svg, victory-native",GET /users/:id/data,"UI-P2-001,UI-P4-003,UI-P5-005",5,P1,Backlog,"timeline, calendar, hrv, retrospective","[ ] Events sorted correctly by time
+[ ] Mini HRV chart renders per event
+[ ] Pattern indicator dot shows on events with patterns
+[ ] Tap routes correctly (past vs future)
+[ ] Future events greyed out",This is the 'aha moment' screen — seeing body response alongside calendar is the core insight.,Cap mini-chart at 60 data points (5-min intervals × 1hr window) to stay performant.
+UI-P2-005,UI-Phase 2 · Home & Dashboard,Home Screen,Wake-Up Morning Brief Screen,Screen,"As an executive, I want a morning summary when I wake up so that I can orient to my body state and the day ahead before I leave the bedroom.",Given the wearable detects wake signal (post-sleep),When the user opens the app within 30 minutes of waking,"Then the Morning Brief screen auto-surfaces with: sleep quality, HRV baseline today vs yesterday, and top event of the day","1. Auto-shown on first open if wake signal detected in last 30min
+2. Sleep quality grade (A/B/C/D) with NREM depth score
+3. HRV delta vs yesterday: '+4ms better than yesterday'
+4. Top event of the day: most-likely-stressful based on pattern data
+5. Dismisses to Home with swipe-up","- Wake signal from GET /users/:id/data (signal_type: wake_detection)
+- Sleep grade computed from NREM signals
+- Swipe-up dismiss with spring animation
+- If no wake signal in 30min window: skip screen entirely",Home / Morning Brief,"Barrett TCE (pre-activation), Reanimated 2",GET /users/:id/data,"UI-P2-001,UI-P2-006",4,P1,Backlog,"morning, brief, sleep, wake, retention","[ ] Shows only if wake signal in last 30min
+[ ] Sleep grade renders correctly
+[ ] HRV delta vs yesterday
+[ ] Top event identified
+[ ] Swipe-up dismisses to Home",This screen drives DAU — executives open the app in bed. Optimize for 5-second scan.,Animate the sleep grade as a letter grade reveal — dopamine hit.
+UI-P2-006,UI-Phase 2 · Home & Dashboard,Home Screen,Sleep Summary Micro-Card,Component,"As a user, I want to see my NREM sleep quality as a compact card on the Home screen so that I understand how recovered I am without opening a separate sleep app.",Given the morning brief has been dismissed,When the Home screen renders,"Then a compact sleep card shows total sleep hours, NREM %, and a 1-line quality verdict","1. Card dimensions: 160×80pt — compact enough to sit alongside HRV ring
+2. Shows: total sleep (hours), NREM % (target >20%), quality verdict ('Deep recovery' / 'Light sleep' / 'Fragmented')
+3. Tap: expands to full NREM hypnogram (stage chart)
+4. Grayed out if sleep data unavailable
+5. Night-to-night comparison chip: '↑12% NREM vs last night'","- NREM data from sleep_nrem signals
+- Hypnogram chart: horizontal bar chart (stages × time)
+- Compact card reuses Card component from UI-P1-003
+- Verdicts thresholds: >25% NREM = Deep, 15-25% = Light, <15% = Fragmented",Home / Sleep,"Sleep staging research, Apple HealthKit sleep API",GET /users/:id/data,"UI-P1-003,UI-P2-001",3,P2,Backlog,"sleep, nrem, recovery, card","[ ] Sleep hours and NREM % render
+[ ] Verdict text correct per threshold
+[ ] Tap expands to hypnogram
+[ ] Night-to-night chip shows
+[ ] Graceful empty state",Only show NREM % if ≥4 NREM signals in the night — avoid misleading partial data.,
+UI-P2-007,UI-Phase 2 · Home & Dashboard,Home Screen,Next Event Countdown Card,Component,"As an executive, I want to see a countdown to my next meeting alongside a coaching cue so that I can take a preparation action before the event starts.",Given the user has an upcoming calendar event within 60 minutes,When the Home screen renders,"Then a prominent countdown card shows the event, time remaining, and a one-line coach tip","1. Card: event title + attendee avatars (max 3) + countdown HH:MM:SS
+2. Coach tip: pre-fetched from CoachAgent output (1 sentence if-then suggestion)
+3. Amber border when ≤15 minutes remaining
+4. Red border + haptic at T-5 minutes
+5. Card disappears after event starts","- Countdown timer: setInterval updating every second
+- Coach tip from GET /users/:id/coach (filtered to pre-event suggestions)
+- Attendee avatars: initials fallback if no profile photo
+- Auto-dismiss at event start time + 2 minutes",Home / Components,Gollwitzer Implementation Intentions,GET /users/:id/coach,"UI-P2-001,UI-P1-003",3,P1,Backlog,"countdown, event, coach, pre-event","[ ] Countdown ticks every second
+[ ] Coach tip renders from API
+[ ] Amber border at ≤15min
+[ ] Haptic at T-5min
+[ ] Card auto-dismisses post-event",Pre-fetch coach tip when event is 60min out — not at T-15 (too late).,T-5 haptic should be Haptics.notificationAsync(WARNING) — not selection.
+UI-P2-008,UI-Phase 2 · Home & Dashboard,Home Screen,Live HRV Sparkline,Component,"As a user, I want to see a live updating HRV trend line in the last 4 hours so that I can spot whether my HRV is rising or falling right now.",Given the user is on the Home screen,When live wearable data is available,Then a small sparkline below the HRV ring shows the last 4 hours of HRV readings with a trend arrow,"1. Sparkline: 80pt tall, full width, 5-minute resolution (48 data points)
+2. Baseline shown as dashed horizontal line
+3. Color gradient: red below baseline, green above
+4. Trend arrow: ↑ (improving), ↓ (declining), → (stable) based on slope of last 4 readings
+5. Updates every 5 minutes (no websocket — poll)","- SVG path chart (react-native-svg)
+- Polling: setInterval 300,000ms
+- Baseline as Props — pulled from user's baseline profile
+- Trend slope: linear regression over last 4 points (computed client-side)
+- Animation: new data point slides in from right",Home / Components,"react-native-svg, Victory Native",GET /users/:id/data,UI-P2-002,4,P1,Backlog,"hrv, sparkline, live, trend","[ ] 4-hour sparkline renders
+[ ] Baseline dashed line visible
+[ ] Color gradient correct
+[ ] Trend arrow updates
+[ ] 5-minute poll works",Do not implement websocket in Phase UI-2 — polling is sufficient and simpler.,Client-side slope calculation: (last - first) / n for last 4 points.
+UI-P2-009,UI-Phase 2 · Home & Dashboard,Home Screen,Empty & Error States,Component,"As a user whose wearable isn't syncing, I want a clear, actionable error state so that I know what to do instead of staring at a broken dashboard.",Given the wearable data fetch fails or returns no recent signals,When the Home screen renders,Then it shows a contextual empty state with a specific recovery action (not a generic error),"1. State A — No wearable connected: illustration + 'Connect wearable' CTA
+2. State B — Last sync >2hrs ago: 'Apple Watch not syncing — open Health app' + steps
+3. State C — Calibration in progress: progress ring + days remaining
+4. State D — API error: 'Something went wrong' + retry button + error code for support
+5. All states preserve tab bar — no full-page error takeover","- Each state as a separate component variant: <EmptyState type='no_wearable' />
+- States determined by API response codes and data freshness
+- Retry button triggers refetch
+- Error code visible (for support): small muted text at bottom",Home / Error States,iOS HIG Error Handling Patterns,,UI-P2-001,3,P2,Backlog,"empty-state, error, ux, onboarding","[ ] All 4 state variants render
+[ ] Recovery actions are correct per state
+[ ] Retry button works
+[ ] Tab bar not hidden during error state",Empty states are the #1 retention lever for health apps — make them actionable.,
+UI-P3-001,UI-Phase 3 · Nudge System,Nudge System,Lock Screen Rich Notification,Notification,"As a user, I want a rich nudge on my lock screen so that I can respond to a coaching question without opening the app.",Given the PsychologistAgent fires a confirmatory nudge,When the APNs payload is delivered to the device,Then a rich notification appears with the nudge question and up to 4 response options as quick-reply actions,"1. Notification title: nudge title (≤50 chars)
+2. Body: nudge question (≤120 chars)
+3. Up to 4 quick-reply action buttons (iOS notification actions)
+4. Tapping an option fires POST /users/:id/nudge-response without opening app
+5. Notification dismissed after response","- APNs category ID registered on app launch: 'MIRR_NUDGE'
+- UNNotificationCategory with UNTextInputNotificationAction
+- Background URLSession for nudge-response POST
+- 4-hour expiry window respected — expired nudges not shown
+- Payload: { type: 'nudge', nudgeId, options[] }",Notifications / APNs,"Apple APNs, UNUserNotificationCenter, Background URLSession",POST /users/:id/nudge-response,UI-P1-006,5,P1,Backlog,"notification, apns, nudge, lock-screen","[ ] Rich notification renders on lock screen
+[ ] 4 option buttons appear
+[ ] Response POST fires from lock screen (no app open)
+[ ] Expired nudge not delivered
+[ ] Works in background/terminated app state",Apple review can reject for notification abuse — ensure nudges are max 2/day.,Register APNs category before requesting notification permission in UI-P1-006.
+UI-P3-002,UI-Phase 3 · Nudge System,Nudge System,In-App Nudge Modal,Component,"As a user who opens the app during an active nudge, I want a clear modal so that I can respond thoughtfully with full context.",Given an active nudge exists (within 4-hour expiry window),When the user opens the app,Then a bottom sheet nudge modal auto-surfaces above the current screen,"1. Bottom sheet rises to 60% screen height
+2. Top: nudge title + expiry countdown ('Expires in 3h 22m')
+3. Middle: question text (larger, readable)
+4. Bottom: 2×2 grid of option buttons (matching lock screen options)
+5. After selection: sheet slides down with haptic success feedback","- Uses shared BottomSheet component (UI-P1-003)
+- Auto-shown if nudge created_at + 4hrs > now
+- Options grid: 2 per row, equal-height
+- POST /users/:id/nudge-response on option tap
+- Cannot be dismissed without answering (only by tapping 'Skip')",Nudge / Modal,Affective Labeling (Torre & Lieberman 2018),POST /users/:id/nudge-response,"UI-P1-003,UI-P3-001",4,P1,Backlog,"nudge, modal, in-app, response","[ ] Modal auto-surfaces on app open
+[ ] Expiry countdown shows correctly
+[ ] 2×2 option grid renders
+[ ] Response POST fires on tap
+[ ] Haptic on selection",Nudge modal blocks navigation briefly — ensure Skip is always available.,Torre & Lieberman: the act of labeling an emotion reduces amygdala activation — this UI is therapeutic.
+UI-P3-003,UI-Phase 3 · Nudge System,Nudge System,Nudge Option Tap Animation & Haptic,Interaction,"As a user responding to a nudge, I want my selection to feel satisfying and confirmed so that I know my response was captured.",Given the nudge modal is visible,When the user taps one of the 4 response options,"Then the selected option scales up, flashes amber, and the others fade out — followed by a success haptic","1. Selected option: scale 1.0 → 1.05 → 1.0 (spring, 300ms)
+2. Selected option: background flashes amber for 150ms then returns
+3. Unselected options: opacity fades to 0.3 over 200ms
+4. Haptic: Haptics.notificationAsync(SUCCESS) after 200ms delay
+5. Sheet closes 500ms after tap with slide-down animation","- Reanimated 2: useSharedValue + withSpring for scale
+- Animated.parallel for simultaneous fade + scale
+- Haptics from expo-haptics
+- All animation durations in design tokens for consistency",Nudge / Interaction,"Reanimated 2, Expo Haptics",,UI-P3-002,2,P2,Backlog,"animation, haptic, nudge, interaction","[ ] Scale animation fires on tap
+[ ] Amber flash lasts 150ms
+[ ] Other options fade to 0.3
+[ ] Success haptic fires
+[ ] Sheet closes after 500ms",This is a micro-interaction but it's the most-repeated action in the app — it must feel right.,Use withSpring not withTiming for the scale — it feels more organic.
+UI-P3-004,UI-Phase 3 · Nudge System,Nudge System,Pre-Event Coaching Bottom Sheet,Component,"As a user at T-35 before a high-pattern event, I want a coaching sheet to appear so that I can take one preparation action before the meeting starts.",Given a calendar event with an active pattern exists,When the time reaches T-35 minutes before the event,"Then a coaching bottom sheet appears with the pattern context, a specific preparation technique, and an if-then suggestion","1. Sheet: 75% height
+2. Top section: event title + attendees + 'Board meeting in 35 min'
+3. Pattern context: 'Your HRV typically drops 17ms in board meetings'
+4. Technique card: chosen self-regulation technique (e.g. 'Box breathing — 4s in, hold, 4s out, hold')
+5. If-then card: 'If you feel tense before entering the room → take 2 box breaths in the elevator'
+6. Action button: 'Start 5-min breathing exercise' (Lottie animation)","- Triggered by local notification (background task at T-35)
+- Technique and if-then from GET /users/:id/coach (pre_event type)
+- Breathing exercise: 5×4 box breath Lottie animation (40s total)
+- After exercise: HRV reading taken and compared to pre-exercise baseline",Nudge / Pre-Event,"Gollwitzer Implementation Intentions, Box Breathing (Perciavalle 2017)",GET /users/:id/coach,"UI-P3-002,UI-P2-007",6,P1,Backlog,"pre-event, coach, breathing, nudge","[ ] Sheet fires at T-35
+[ ] Event context shows correctly
+[ ] Pattern context sentence renders
+[ ] Breathing exercise Lottie plays
+[ ] Post-exercise HRV comparison shows",T-35 timing: use BGTaskScheduler on iOS. Fire local notification — not APNs.,"If hasPreActivation=true (Barrett TCE), fire at T-45 instead — this is in the CoachAgent already."
+UI-P3-005,UI-Phase 3 · Nudge System,Nudge System,Reinforcement Toast,Component,"As a user whose HRV has improved after a coaching intervention, I want a positive reinforcement message so that I understand the intervention worked.",Given the CoachAgent detects hrv_delta_from_baseline > 0 post-event,When the user is on any screen,Then a toast notification slides in from the top with a celebration message,"1. Toast: slides in from top over 300ms (spring)
+2. Content: '↑ +6ms · Your board meeting technique worked'
+3. Background: subtle amber gradient
+4. Stays for 4 seconds then slides out
+5. Tap: opens Insights screen filtered to that pattern","- Toast component: absolute positioned, z-index above tab bar
+- Reanimated 2: translateY spring animation
+- Data from GET /users/:id/coach (reinforcement type)
+- Tap routing: navigate to Insights with patternId filter
+- Never fires for negative results — positive reinforcement only",Nudge / Reinforcement,"Operant Conditioning, Behavioral Feedback Loops",GET /users/:id/coach,UI-P1-003,3,P2,Backlog,"toast, reinforcement, reward, coach","[ ] Toast slides in and out correctly
+[ ] Content shows HRV delta correctly
+[ ] Tap routes to Insights
+[ ] Never shows for negative delta
+[ ] Does not obscure top navigation",Reinforcement fires only when CoachAgent confirms positive HRV delta — do not fake it.,
+UI-P3-006,UI-Phase 3 · Nudge System,Nudge System,Nudge History Log Screen,Screen,"As a user, I want to review past nudges and my responses so that I can track my self-awareness over time.",Given the user navigates to Insights → Nudge History,When the screen loads,"Then a chronological list of past nudges shows question, response selected, time, and whether the associated pattern confirmed","1. List: nudges grouped by week, newest first
+2. Each item: nudge question (truncated) + response badge (option selected) + date + outcome chip ('Pattern confirmed' / 'No change' / 'Pending')
+3. Tap: expands to full nudge detail
+4. Filter: 'Confirmed' / 'Pending' / 'All'
+5. Empty state: 'No nudges yet — they appear when patterns emerge'","- Data from GET /users/:id/nudges
+- Outcome derived from pattern.confirmed field
+- SectionList for grouped weeks
+- 30-item pagination",Nudge / History,,GET /users/:id/nudges,UI-P1-009,3,P2,Backlog,"nudge, history, log, insights","[ ] Chronological list renders
+[ ] Week grouping correct
+[ ] Tap expands detail
+[ ] Filter works
+[ ] Pagination loads correctly",This screen demonstrates the product's longitudinal value — highlight patterns over time.,
+UI-P3-007,UI-Phase 3 · Nudge System,Nudge System,Notification Preference Center,Screen,"As an executive, I want granular control over when and how often MIRR.to notifies me so that it feels like a trusted advisor — not an interruption.",Given the user navigates to Settings → Notifications,When the preferences screen renders,"Then they can set quiet hours, notification frequency cap, and per-type toggles","1. Quiet hours: time range picker (default 9pm–7am)
+2. Frequency cap: max nudges per day (1 / 2 / 3 — default 2)
+3. Per-type toggles: Pre-event coaching / Nudges / Reinforcements / Morning Brief
+4. Preview: 'At current settings, you'll receive ~1.4 nudges/day'
+5. Save writes to POST /users/:id/preferences","- Time range picker: custom wheel component (no native picker — ugly on dark theme)
+- Settings stored server-side via POST
+- Preview calculation: uses last 30 days of pattern frequency
+- Quiet hours enforced server-side in APNs delivery logic",Settings / Notifications,,POST /users/:id/preferences,"UI-P1-009,UI-P3-001",4,P1,Backlog,"settings, notifications, preferences, control","[ ] Quiet hours picker works
+[ ] Frequency cap updates
+[ ] Per-type toggles save
+[ ] Preview calculation correct
+[ ] POST fires on save",The frequency preview ('~1.4 nudges/day') is a trust-building detail — executives love data.,
+UI-P3-008,UI-Phase 3 · Nudge System,Nudge System,Expired Nudge State & Affective Feedback,Component,"As a user who missed a nudge, I want to understand what I missed and still log how I felt, so that the data isn't lost.",Given a nudge has passed its 4-hour expiry window,When the user opens the Nudge History screen,Then expired nudges show a 'Missed' badge and offer a retroactive 'Log how you felt' button,"1. Expired nudges: greyed card with 'Missed' amber badge
+2. 'Log how you felt' button opens 4-option sheet (same options, clearly marked as retroactive)
+3. Retroactive responses flagged as late in API payload
+4. Missed count shown in Insights: 'You missed 3 nudges this week'
+5. No judgment copy — 'Life happens' in empty retroactive state","- Retroactive response: POST /users/:id/nudge-response with { retroactive: true }
+- Retroactive data used with lower weight in PsychologistAgent
+- Missed count from GET /users/:id/nudges (status: expired)",Nudge / Expiry,,POST /users/:id/nudge-response,UI-P3-006,2,P2,Backlog,"nudge, expired, retroactive, compassion","[ ] Expired nudges show 'Missed' badge
+[ ] Retroactive log sheet opens
+[ ] POST fires with retroactive:true
+[ ] No shame language in UI copy",This is a compassion UX detail — executives already feel guilty about not engaging. Be kind.,
+UI-P3-009,UI-Phase 3 · Nudge System,Nudge System,Affective Label Result Screen,Screen,"As a user who has just responded to a nudge, I want immediate feedback on what my response means so that the nudge feels educational — not just data collection.",Given the user submits a nudge response,When the response is accepted,Then a brief result screen shows: what their choice suggests + the scientific frame behind it,"1. Screen auto-shows for 3 seconds after nudge response (dismissible)
+2. Shows: chosen label in large text + 1-sentence interpretation
+3. Example: 'Overwhelmed → This is a cognitive load signal — your prefrontal cortex is working hard'
+4. Footer: 'This helps MIRR.to understand your inner state'
+5. After 3s auto-dismiss or swipe, returns to previous screen","- Response interpretation: static map of option → interpretation (not AI-generated in Phase 3)
+- 3-second timer with progress bar
+- Swipe down to dismiss early
+- Screen tracked as impression for engagement analytics",Nudge / Education,Affective Labeling (Torre & Lieberman 2018),,UI-P3-002,2,P2,Backlog,"nudge, education, affective-labeling, feedback","[ ] Result screen auto-shows
+[ ] Interpretation text correct per option
+[ ] Progress bar counts down 3s
+[ ] Swipe dismisses early
+[ ] Auto-dismiss navigates back",Torre & Lieberman: naming an emotion reduces its intensity. This screen is therapeutic design.,
+UI-P4-001,UI-Phase 4 · Insights & Patterns,Insights Screen,Insights Feed Screen,Screen,"As an executive, I want to browse all detected patterns in a feed so that I can understand the recurring dynamics in my biometric data.",Given the user taps the Insights tab,When the screen loads,Then a scrollable list of pattern cards appears sorted by confidence (highest first),"1. Feed: vertical scroll of pattern cards
+2. Default sort: confidence descending
+3. Filter bar at top: 'All' / 'Confirmed' / 'Emerging' / 'Silent'
+4. Each card: pattern name, confidence %, HRV delta, root cause category
+5. Pull-to-refresh
+6. Sticky section headers by confidence tier: 'Strong Patterns' / 'Emerging' / 'Watching'","- Data from GET /users/:id/data (patterns field)
+- SectionList with sticky headers
+- Confidence tiers: ≥76% = Strong, 55-75% = Emerging, <55% = Watching
+- Empty state per filter
+- Skeleton during load",Insights / Feed,,GET /users/:id/data,"UI-P1-009,UI-P4-002",4,P1,Backlog,"insights, patterns, feed, confidence","[ ] Feed renders sorted by confidence
+[ ] Filter bar works for all 4 states
+[ ] Section headers sticky
+[ ] Pull-to-refresh
+[ ] Skeleton visible during load",The Insights feed is the product's second most important screen after Home.,"Confidence tier labels ('Strong', 'Emerging', 'Watching') avoid the word 'low confidence' — framing matters."
+UI-P4-002,UI-Phase 4 · Insights & Patterns,Insights Screen,Pattern Card Component,Component,"As a user, I want a compact pattern card so that I can scan multiple patterns at a glance without opening each one.",Given the Insights feed is populated,When pattern cards render,"Then each card communicates: pattern type, confidence, HRV impact, and root cause in a single scannable layout","1. Card layout: Left = icon (event type), Right = confidence bar
+2. Row 1: pattern name (bold)
+3. Row 2: 'Your HRV drops −17ms during board meetings'
+4. Row 3: confidence badge + root cause chip + observation count
+5. Bottom: last occurrence date
+6. Tap: opens Pattern Detail Drawer","- Confidence badge: color-coded (green ≥76%, amber 55-75%, gray <55%)
+- Root cause chip: 7-node taxonomy short label
+- HRV delta chip: red negative, green positive
+- Reuses Card component (UI-P1-003)
+- Observation count: 'Based on 7 events'",Insights / Components,"MSCI EI Model, 7-node Root Cause Taxonomy",,UI-P1-003,3,P1,Backlog,"pattern, card, confidence, insight","[ ] All card rows render correctly
+[ ] Confidence color coding correct
+[ ] Root cause chip shows correct taxonomy label
+[ ] Tap opens drawer
+[ ] Delta chip red/green correct",Copy for HRV impact must use plain language: 'drops 17ms' not 'hrv_delta: -17'.,
+UI-P4-003,UI-Phase 4 · Insights & Patterns,Insights Screen,Pattern Detail Drawer,Component,"As a user, I want to open a full pattern detail view so that I understand the evidence, root cause, and what I can do about it.",Given the user taps a pattern card,When the drawer opens,"Then it shows the full DataAgent finding, PsychologistAgent root cause, and CoachAgent suggestion chain","1. Drawer: 90% height bottom sheet
+2. Section 1 — What we found: HRV trend, event history table (last 5 occurrences, HRV reading per occurrence)
+3. Section 2 — Why: root cause label + mechanism narrative (2-3 sentences)
+4. Section 3 — What to do: linked CoachAgent suggestion cards (same as Coach tab)
+5. Footer: confidence explanation ('Based on X events over Y days')
+6. Share button: exports pattern as PDF","- Data from GET /users/:id/data + GET /users/:id/psych
+- Event history: mini table with date/event/hrv columns
+- Root cause narrative: from PsychologistAgent hypothesis
+- Linked suggestions: deeplink to Coach tab filtered by this pattern
+- PDF export: future phase (P6)",Insights / Drawer,"MSCI EI, Polyvagal Theory",GET /users/:id/psych,"UI-P4-002,UI-P1-003",5,P1,Backlog,"pattern, detail, drawer, root-cause","[ ] Drawer opens to 90% height
+[ ] All 3 sections render
+[ ] Event history table correct
+[ ] Coach suggestions linked
+[ ] Confidence explanation renders",The 'Why' section is MIRR.to's core differentiator — invest in the copy quality.,"Do not use agent names (DataAgent, PsychologistAgent) in user-facing copy. Translate to plain language."
+UI-P4-004,UI-Phase 4 · Insights & Patterns,Insights Screen,30-Day HRV Trend Chart,Component,"As a user, I want to see my HRV trend over 30 days so that I can assess whether my baseline is improving from the coaching.",Given the user is in the Insights screen,When they scroll to the Trends section,Then a 30-day line chart shows daily HRV readings vs baseline with a trend slope annotation,"1. Line chart: 30 data points (daily average HRV)
+2. Baseline: horizontal dashed line
+3. Trend line: linear regression overlay
+4. Events markers: vertical dots on days with high-pattern events
+5. Trend annotation: '↑ +0.04ms/day — improving'
+6. Tap on any day: shows that day's events as a tooltip","- victory-native or react-native-chart-kit for line chart
+- Daily average computed client-side from signal array
+- Trend slope: linear regression (same logic as HRV trend in DataAgent)
+- Day tap: shows tooltip with event titles
+- Animate in on first render (staggered point appearance)",Insights / Charts,"victory-native, Linear Regression",GET /users/:id/data,UI-P4-001,5,P2,Backlog,"chart, hrv, trend, 30day","[ ] 30-day chart renders
+[ ] Baseline dashed line visible
+[ ] Trend annotation shows slope
+[ ] Event markers appear on correct days
+[ ] Day tap tooltip works",The +0.04ms/day coaching effect is real in Alex Chen's data — highlight this number prominently.,
+UI-P4-005,UI-Phase 4 · Insights & Patterns,Insights Screen,Event Type Correlation Chart,Component,"As a user, I want to see a ranked view of which event types affect my HRV most so that I can prioritize my coaching attention.",Given the Insights screen has pattern data,When the Event Impact section renders,Then a horizontal bar chart ranks event types by average HRV delta,"1. Horizontal bar chart: event type on Y axis, HRV delta on X axis
+2. Red bars for negative delta, green for positive
+3. Sorted by absolute impact (largest first)
+4. Each bar: event type label + HRV delta number at end
+5. Tap bar: navigates to that pattern's detail drawer
+6. Max 8 event types shown (scroll if more)","- Data from GET /users/:id/data (patterns aggregated by event type)
+- Bar width proportional to abs(hrv_delta) — not confidence
+- 'Deep Work' likely shows as only green bar
+- react-native-svg custom bar chart (victory-native lacks horizontal bars with custom labels)",Insights / Charts,react-native-svg,GET /users/:id/data,UI-P4-004,4,P2,Backlog,"chart, correlation, event-type, impact","[ ] Bars render horizontally sorted by abs delta
+[ ] Red/green coloring correct
+[ ] Tap bar navigates to pattern
+[ ] Max 8 shown with scroll
+[ ] Delta number shown at bar end",This chart is a key insight summary — often the first screenshot executives share externally.,
+UI-P4-006,UI-Phase 4 · Insights & Patterns,Insights Screen,Root Cause Taxonomy Badge,Component,"As a user reading a pattern detail, I want to see the root cause category as a color-coded badge so that I can quickly understand the mechanism type.",Given a pattern has an assigned root cause,When the Pattern Card or Detail Drawer renders,Then the root cause badge shows a short label and opens a 40-word explanation on tap,"1. 7 root causes → 7 badge variants with distinct colors and icons
+2. Labels: 'Authority Response', 'Cognitive Load', 'Social Complexity', 'Time Pressure', 'Anticipatory Threat', 'Unresolved Conflict', 'Unknown'
+3. Tap: tooltip sheet with 40-word plain-language explanation
+4. Compact: 28pt height, icon left + label right
+5. Color: matches polyvagal state color palette (amber/red/blue/gray)","- Static map of rootCause → { label, color, icon, explanation }
+- Tooltip uses shared BottomSheet
+- 'Unknown' renders as muted gray — honest when we don't know why
+- Consistent with MSCI taxonomy framing",Insights / Components,"MSCI 4-Branch EI Model, 7-node Root Cause Taxonomy",,UI-P1-003,2,P1,Backlog,"root-cause, badge, taxonomy, education","[ ] All 7 variants render with correct color
+[ ] Tap opens explanation sheet
+[ ] 'Unknown' shows as muted gray
+[ ] Icons visible at 28pt height",The copy for each explanation must be reviewed — these are science translations.,Map 'compound_attendee_effect' → 'Social Complexity' in the display layer — never show internal enum names.
+UI-P4-007,UI-Phase 4 · Insights & Patterns,Insights Screen,Confidence Level Visualization,Component,"As a user, I want to understand how confident MIRR.to is in each pattern so that I can calibrate how much to act on it.",Given a pattern card or detail drawer renders,When confidence data is available,Then a visual confidence meter shows both the percentage and the sample size behind it,"1. Meter: semi-circle arc (0-100%) with color gradient (red→amber→green)
+2. Below arc: 'Based on 7 events' in caption style
+3. At <55%: label 'Still watching — more data needed'
+4. At 55-75%: label 'Emerging pattern'
+5. At ≥76%: label 'Strong pattern · Predictive'
+6. Tap: bottom sheet explaining the confidence curve (1→7 observations)","- Confidence curve: n=1→18%, 2→32%, 3→55%, 4→68%, 5→76%, 6→86%, 7+→91%
+- Arc: react-native-svg semi-circle path
+- Color gradient via LinearGradient
+- Explanation sheet: shows table of confidence curve with current n highlighted",Insights / Components,"Bayesian Updating, Confidence Curve Design",,UI-P1-003,3,P2,Backlog,"confidence, visualization, pattern, education","[ ] Semi-circle arc renders at correct percentage
+[ ] Color gradient correct
+[ ] Label text correct per tier
+[ ] Tap opens explanation sheet
+[ ] Curve table shows in sheet",The confidence explanation builds trust — users who understand why feel safer acting on it.,Show the confidence curve table — executives respond to data showing the model's limitations honestly.
+UI-P4-008,UI-Phase 4 · Insights & Patterns,Insights Screen,Week-over-Week Delta Card,Component,"As a user, I want to see how this week compares to last week across key metrics so that I can assess whether I'm trending in the right direction.",Given the Insights screen renders,When week-over-week data is available,"Then a compact summary card shows 4 delta metrics: avg HRV, pattern count, nudge response rate, and EI branch scores","1. Card: 4 metric chips in 2×2 grid
+2. Each chip: metric name + delta + up/down arrow
+3. Green delta = improvement per metric logic (e.g. HRV ↑ = green, stress events ↑ = red)
+4. Tap chip: navigates to relevant detail screen
+5. 'Week of [date]' header","- Computed client-side from API data
+- Week boundaries: Monday 00:00 local time
+- Improvement direction: defined per metric (HRV higher = better, stress events lower = better)
+- Tap routing: HRV chip → 30-day chart, EI chip → Scorecard",Insights / Components,,"GET /users/:id/data,GET /users/:id/scorecard",UI-P4-004,3,P2,Backlog,"week, delta, comparison, progress","[ ] 4 chips render
+[ ] Delta direction logic correct per metric
+[ ] Week boundary is Monday
+[ ] Tap routing works for all 4 chips",Improvement direction must be agreed with founder — 'pattern count up' could be good or bad depending on context.,
+UI-P4-009,UI-Phase 4 · Insights & Patterns,Insights Screen,Filter & Sort Bar,Component,"As a user, I want to filter and sort the Insights feed so that I can focus on the patterns most relevant to my current concerns.",Given the Insights feed is populated,When the user interacts with the filter bar,Then the feed updates immediately to match the selected filter and sort criteria,"1. Filter chips: 'All' / 'Confirmed' / 'Emerging' / 'Silent' / 'Positive impact'
+2. Sort dropdown: 'Confidence' / 'HRV Impact' / 'Recent' / 'Event frequency'
+3. Active filter chip: amber background
+4. Feed updates with spring animation on filter change
+5. Filter state persisted within session (not across sessions)","- Filter applied client-side (no API call)
+- Sort: client-side sort on the patterns array
+- Animation: FlatList transition on data change (LayoutAnimation)
+- Filter chip horizontal scroll (no overflow wrap)",Insights / Components,,,UI-P4-001,2,P2,Backlog,"filter, sort, insights, ux","[ ] All filter chips work
+[ ] Sort options work
+[ ] Feed animates on change
+[ ] Active chip styled correctly
+[ ] Horizontal scroll for chips",,Client-side filter only — avoid extra API calls for in-session filter changes.
+UI-P5-001,UI-Phase 5 · Coach Screen,Coach Screen,Coach Tab Shell,Screen,"As an executive, I want a dedicated Coach tab so that I can browse and act on all coaching suggestions in one place.",Given the user taps the Coach tab,When the screen loads,"Then a ranked list of actionable suggestions appears, sorted by impact-to-effort ratio","1. Screen header: 'Your Coach' + unread count badge
+2. Active suggestion (highest priority) pinned to top as Hero Card
+3. Below: scrollable list of remaining suggestions
+4. Section grouping: 'Before your next meeting' / 'This week' / 'Habit building'
+5. Pull-to-refresh","- Data from GET /users/:id/suggestions
+- Sort: impactScore / effortScore descending
+- Hero card: largest card variant with illustration
+- Unread count: suggestions created since last Coach tab view
+- Mark all read on tab focus",Coach / Shell,Gollwitzer Implementation Intentions,GET /users/:id/suggestions,"UI-P1-009,UI-P5-002",4,P1,Backlog,"coach, suggestions, shell, navigation","[ ] Suggestions list renders sorted
+[ ] Hero card pinned at top
+[ ] Section grouping correct
+[ ] Unread count badge updates
+[ ] Pull-to-refresh works","The Coach tab is where behavioral change happens — it must feel like a real advisor, not a to-do list.",
+UI-P5-002,UI-Phase 5 · Coach Screen,Coach Screen,Suggestion Card — If-Then Format,Component,"As a user, I want each coaching suggestion presented in an if-then format so that I have a concrete implementation plan — not generic advice.",Given the Coach screen renders suggestions,When a suggestion card is displayed,"Then it shows the if-then trigger, the action, the impact prediction, and the effort level","1. Card layout: if-then label pair at top (amber 'IF' + action text)
+2. Impact/effort dot row: 5 dots each, filled = score (1-5)
+3. Pattern link: 'Based on your board meeting pattern'
+4. Timing chip: 'Before event' / 'During' / 'This week' / 'Habit'
+5. Two actions: Accept (primary) / Dismiss (ghost)","- If-then text from CoachAgent suggestion: trigger + action fields
+- Impact/effort from suggestion.impactScore + effortScore
+- Pattern link navigates to Pattern Detail (UI-P4-003)
+- Accept: POST /users/:id/suggestion-response { accepted: true }
+- Dismiss: POST /users/:id/suggestion-response { accepted: false }",Coach / Components,"Gollwitzer 1999, Implementation Intention Research",POST /users/:id/suggestion-response,"UI-P1-003,UI-P5-001",4,P1,Backlog,"coach, suggestion, if-then, gollwitzer","[ ] If-then text renders correctly
+[ ] Impact/effort dots show
+[ ] Pattern link navigates
+[ ] Accept/Dismiss POSTs correctly
+[ ] Timing chip shows correct label",The IF/THEN visual structure is scientifically important (Gollwitzer) — preserve it in the card design.,"Impact dots: filled = impactScore, hollow = 5 - impactScore. Never show numbers directly."
+UI-P5-003,UI-Phase 5 · Coach Screen,Coach Screen,Suggestion Accept & Dismiss Swipe Gesture,Interaction,"As a user, I want to swipe a suggestion card to accept or dismiss it so that I can triage my coaching queue quickly.",Given the Coach screen shows suggestion cards,When the user swipes right,Then the card slides off screen with a green background (accepted) and the next suggestion slides in,"1. Swipe right: accept — card slides right with green background reveal
+2. Swipe left: dismiss — card slides left with red background reveal
+3. Drag reveals color progressively (> 40% width = snap)
+4. Undo toast appears for 3s after swipe with 'Undo' tap target
+5. If all suggestions dismissed: empty state with 'Great work' message","- Reanimated 2: useSharedValue + PanGestureHandler
+- Drag threshold: 40% of screen width triggers snap
+- Background reveal: interpolate translateX → background color
+- Undo: store dismissed suggestion in state for 3s window
+- POST fires after undo window expires (not on swipe complete)",Coach / Interaction,"Reanimated 2, React Native Gesture Handler",POST /users/:id/suggestion-response,UI-P5-002,5,P2,Backlog,"swipe, gesture, accept, dismiss, coach","[ ] Right swipe accepts with green
+[ ] Left swipe dismisses with red
+[ ] 40% threshold snaps
+[ ] Undo toast appears and works
+[ ] Empty state shows after all dismissed",Undo window prevents rage-dismisses during fast swiping — critical for data quality.,
+UI-P5-004,UI-Phase 5 · Coach Screen,Coach Screen,Impact / Effort Visual Rating,Component,"As a user, I want to understand the effort required for each suggestion before accepting it so that I can pick the right action given my current energy.",Given a suggestion card renders,When impact and effort scores are available,Then a dot-based rating system communicates both dimensions visually and without numbers,"1. Two rows: 'Impact' (5 amber dots) and 'Effort' (5 gray dots)
+2. Filled dots = score, hollow = remaining
+3. Below: text interpretation: 'High impact · Low effort — start here'
+4. Tap the row: tooltip explains the scale
+5. Best ratio suggestions: 'Best ROI' badge in top corner","- Impact score: CoachAgent impactScore (1-5)
+- Effort score: CoachAgent effortScore (1-5)
+- 'Best ROI' badge: highest (impact/effort) in current list
+- Tooltip: shared BottomSheet
+- Interpretation text: rule-based string based on score buckets",Coach / Components,"Gollwitzer IF-THEN, Behavioral Activation Theory",,UI-P5-002,2,P2,Backlog,"coach, impact, effort, rating","[ ] 5-dot rows render correctly
+[ ] Filled vs hollow logic correct
+[ ] 'Best ROI' badge appears on top card
+[ ] Tooltip opens on row tap",,The interpretation text ('High impact · Low effort') is more useful than dot counting alone.
+UI-P5-005,UI-Phase 5 · Coach Screen,Coach Screen,Pre-Event Coach Brief Screen,Screen,"As an executive about to enter a high-stakes event, I want a dedicated pre-event brief so that I have all preparation context in one focused view.",Given the user taps on an upcoming event with an active pattern,When the Pre-Event Brief screen opens,"Then it shows: the event context, predicted HRV impact, preparation technique, and if-then suggestion in a single scrollable layout","1. Header: event title + start time + attendee chips
+2. Prediction card: 'Your HRV typically drops −17ms in this type of meeting'
+3. Preparation section: technique card (UI-P3-004 content without sheet format)
+4. If-then card: formatted Gollwitzer suggestion
+5. 'Start preparation now' button: opens 5-min breathing timer
+6. History section: last 3 similar events + HRV outcomes","- Data: GET /users/:id/coach (pre_event type, filtered by event ID)
+- History: last 3 calendar_boundary signals for same event type
+- Breathing timer: Lottie animation (40s box breath cycle)
+- Full screen modal presentation (not a sheet)
+- Back: chevron left (not swipe — prevents accidental dismiss)",Coach / Pre-Event,"Gollwitzer, Box Breathing, Barrett TCE",GET /users/:id/coach,"UI-P3-004,UI-P5-001",6,P1,Backlog,"pre-event, coach, brief, preparation","[ ] All 5 sections render
+[ ] Event data pulls correctly
+[ ] Prediction card shows correct delta
+[ ] Breathing timer works
+[ ] History shows last 3 events",This screen should feel like a pre-flight checklist for an executive. Precision and calm.,
+UI-P5-006,UI-Phase 5 · Coach Screen,Coach Screen,Suggestion Outcome Tracker,Component,"As a user who accepted a suggestion, I want to see the outcome after the event so that I can verify whether the coaching worked.",Given the user accepted a pre-event suggestion,When the event has passed and HRV data is available,Then the suggestion card in history shows the HRV delta achieved vs the predicted delta,"1. Accepted suggestion card in history: shows prediction vs outcome
+2. 'Predicted: −17ms · Actual: −8ms · Saved: +9ms'
+3. Outcome chip: 'Technique worked ✓' / 'Partial improvement' / 'No change detected'
+4. Tap: opens full outcome narrative from CoachAgent reinforcement
+5. Affects future suggestion ranking (worked → higher impactScore)","- Data: suggestion + post-event signal HRV reading
+- Delta comparison: post-event HRV vs pre-event baseline for that pattern
+- 'Saved ms': |predicted_delta| - |actual_delta| — improvement quantified
+- Outcome chip thresholds: >5ms saved = worked, 1-5ms = partial, <1ms = no change",Coach / History,"Behavioral Feedback Loop, CoachAgent Reinforcement",GET /users/:id/suggestions,"UI-P5-001,UI-P5-002",4,P2,Backlog,"outcome, tracking, coach, feedback","[ ] Outcome card renders post-event
+[ ] Prediction vs actual shows
+[ ] 'Saved ms' calculates correctly
+[ ] Outcome chip shows correct label
+[ ] Tap opens narrative",Quantifying 'ms saved' is a breakthrough UX moment — make it prominent and clear.,
+UI-P5-007,UI-Phase 5 · Coach Screen,Coach Screen,Coach Chat Thread Foundation,Screen,"As a power user, I want to ask MIRR.to a question about my patterns so that I can get a tailored explanation beyond the pre-generated suggestions.",Given the user taps 'Ask your coach' from the Coach tab,When the chat interface opens,Then a message thread UI renders with the conversation history and an input field,"1. Chat UI: message bubbles (user right, coach left)
+2. Coach messages: dark card with amber avatar dot
+3. Input: text field + send button (no voice in Phase 5)
+4. First message pre-populated: 'Hi — ask me about any pattern or suggestion'
+5. Placeholder responses in Phase 5 (not live Claude) — 'We're building this — available in v2'","- Thread UI built in Phase 5 as scaffold; Claude API wired in Phase 6
+- FlatList inverted for bottom-anchored scroll
+- Input uses KeyboardAvoidingView
+- Message persistence: AsyncStorage (local only in Phase 5)
+- POST /coach/chat endpoint scaffold (returns placeholder in Phase 5)",Coach / Chat,Claude Sonnet 4.6 API (Phase 6),POST /coach/chat,UI-P5-001,4,P2,Backlog,"chat, coach, ai, foundation, phase6","[ ] Chat thread UI renders
+[ ] Bubbles align correctly (user right, coach left)
+[ ] Keyboard avoidance works
+[ ] Placeholder response returns
+[ ] Scaffold ready for Phase 6 wiring",Build the full UI in Phase 5 — wire Claude API in Phase 6. Do not block Phase 5 on API.,FlatList inverted is finicky with dynamic heights — test on iPhone SE.
+UI-P5-008,UI-Phase 5 · Coach Screen,Coach Screen,Suggestion Archive & History,Screen,"As a user, I want to review past suggestions and their outcomes so that I can see my coaching journey over time.",Given the user navigates to Coach → History,When the screen loads,"Then a chronological list of all suggestions shows status, outcome, and pattern link","1. List: suggestions grouped by week, newest first
+2. Each item: if-then preview + status badge (Accepted / Dismissed / Pending) + outcome chip if post-event data available
+3. Filter: 'Accepted' / 'Dismissed' / 'All'
+4. Tap: expands to full suggestion card
+5. Stats header: 'Accepted 12 of 18 suggestions this month'","- Data: GET /users/:id/suggestions (all, not just active)
+- Status badge: color-coded (green accepted, muted dismissed, amber pending)
+- Stats header: computed from count fields in API response
+- SectionList for week grouping",Coach / History,,GET /users/:id/suggestions,UI-P5-001,3,P2,Backlog,"coach, history, archive, progress","[ ] Week-grouped list renders
+[ ] Status badges correct
+[ ] Filter works
+[ ] Stats header shows
+[ ] Tap expands to full card",The acceptance rate stat ('12 of 18') is a retention metric — surface it proudly.,
+UI-P6-001,UI-Phase 6 · EI Scorecard,EI Scorecard,Weekly EI Scorecard Screen,Screen,"As an executive, I want a weekly emotional intelligence scorecard so that I can track my EI development across the 4 MSCI branches.",Given the user taps the Score tab,When the weekly scorecard loads,"Then a radar chart shows all 4 MSCI branches scored, with week-over-week comparison","1. Screen header: 'Week of [date]' with prev/next navigation
+2. MSCI Radar Chart: 4-axis spider chart
+3. Two overlaid polygons: this week (amber) vs last week (muted)
+4. Branch score tiles below radar: each with score %, label, delta
+5. Bottom: 'View detailed breakdown' links to branch detail screens","- Data: GET /users/:id/scorecard
+- Radar chart: react-native-svg custom polygon
+- Branches: Perceiving / Using / Understanding / Managing
+- Score range: 0-100 per branch
+- Week navigation: prev/next buttons update scorecard query param",EI Scorecard / Shell,"MSCI 4-Branch EI Model (Mayer, Salovey, Caruso 2002)",GET /users/:id/scorecard,"UI-P1-009,UI-P6-002",5,P1,Backlog,"scorecard, ei, msci, radar, weekly","[ ] Radar chart renders with 4 axes
+[ ] Two week polygons overlaid
+[ ] Branch tiles render below
+[ ] Week navigation updates data
+[ ] Branch links navigate correctly",MSCI is a validated scientific framework — ensure all 4 branches are labeled correctly in the UI.,Use 'Perceiving · Using · Understanding · Managing' — not the full scientific sub-labels.
+UI-P6-002,UI-Phase 6 · EI Scorecard,EI Scorecard,MSCI Radar Chart Component,Component,"As a user, I want a custom radar chart for my EI score so that I can visually identify which MSCI branches are strongest and weakest.",Given the scorecard screen renders,When radar data is available,Then a 4-axis spider chart renders with smooth animation and interactive axes,"1. 4-axis polygon: Perceiving (top), Using (right), Managing (bottom), Understanding (left)
+2. Animated entry: polygon scales from center point over 600ms
+3. This week: amber filled polygon at 40% opacity
+4. Last week: gray stroke-only polygon
+5. Tap on any axis label: opens branch detail screen","- react-native-svg: Polygon + Path components
+- Axis coordinates: computed from score → polar → cartesian conversion
+- Reanimated 2: scale animation from center
+- Axis label tap area: extended hitbox (44pt minimum)
+- No third-party radar library — custom SVG for full control",EI Scorecard / Components,"MSCI EI Model, SVG Polar Coordinates",,UI-P6-001,5,P1,Backlog,"radar, chart, msci, svg, animation","[ ] 4-axis chart renders correctly
+[ ] Polar-to-cartesian math verified
+[ ] Entry animation fires
+[ ] Two-week overlay works
+[ ] Axis tap opens branch detail",Custom SVG is required here — no library produces the quality needed for this core screen.,"Polar → Cartesian: x = r·cos(θ), y = r·sin(θ). Verify quadrant sign conventions for SVG coordinate space."
+UI-P6-003,UI-Phase 6 · EI Scorecard,EI Scorecard,MSCI Branch Detail Card,Component,"As a user who taps a radar axis, I want a detailed breakdown of that MSCI branch so that I understand exactly which behaviors are driving my score.",Given the user taps a branch axis on the radar,When the branch detail screen opens,"Then it explains what this branch measures, shows the signal evidence, and links to related patterns","1. Branch name + definition (1 sentence)
+2. Score gauge: semi-circle at current score
+3. Evidence list: signals driving this score (e.g. 'Nudge response rate', 'Pre-event HRV', 'Pattern confirmation rate')
+4. Related patterns: cards linked to this branch
+5. Historical trend: branch score over 8 weeks (sparkline)","- Branch score from GET /users/:id/scorecard (per-branch breakdown)
+- Evidence list: descriptive labels mapped from WeeklyScorecardSignals
+- Semi-circle gauge: react-native-svg arc
+- 8-week sparkline: same component as UI-P2-008",EI Scorecard / Components,MSCI 4-Branch EI Model,GET /users/:id/scorecard,"UI-P6-001,UI-P4-002",4,P2,Backlog,"msci, branch, detail, evidence","[ ] Definition sentence correct per branch
+[ ] Score gauge renders at correct position
+[ ] Evidence list shows correct signals
+[ ] Historical sparkline renders
+[ ] Related patterns link correctly",Evidence labels must be user-friendly — 'Nudge response rate' not 'nudge_confirmation_count'.,
+UI-P6-004,UI-Phase 6 · EI Scorecard,EI Scorecard,ANS State Journey Timeline,Screen,"As a user, I want to see my nervous system state throughout the day so that I can understand my polyvagal arc and identify when I was most and least regulated.",Given the user navigates to Insights → Body Timeline,When the screen renders,Then a horizontal timeline shows ANS state transitions across the day with event markers,"1. Horizontal swim-lane timeline: 24h from midnight to midnight
+2. ANS state as color blocks: green (ventral vagal), amber (sympathetic), blue (dorsal vagal), purple (transitioning)
+3. Events: vertical pins above the timeline
+4. Tap event pin: shows event title + HRV reading at that point
+5. Current time indicator: vertical amber line
+6. Scroll to current time on load","- ANS state computed from HRV readings binned to 15-min windows
+- State logic: mirror PsychologistAgent's polyvagal classification
+- Timeline: custom react-native-svg layout (no library)
+- Horizontal scroll: ScrollView with fixed height
+- Zoom: pinch to expand to 4h view",EI Scorecard / Timeline,"Polyvagal Theory (Porges 1994), Barrett TCE",GET /users/:id/data,UI-P6-001,6,P2,Backlog,"timeline, polyvagal, ans, body, day-view","[ ] Timeline renders full 24h
+[ ] State colors correct per polyvagal mapping
+[ ] Event pins tap correctly
+[ ] Scroll to current time on load
+[ ] Pinch zoom works",This is the most technically complex UI screen — allocate extra time.,ANS state transition thresholds must match server-side logic exactly — single source of truth.
+UI-P6-005,UI-Phase 6 · EI Scorecard,EI Scorecard,Psychologist Narrative Card,Component,"As a user, I want to read the psychologist's explanation of my patterns in plain language so that I understand the 'why' behind my biometric responses.",Given the user opens a Pattern Detail or the Psychologist tab,When PsychologistAgent output is available,Then a narrative card presents the root cause explanation as a 3-paragraph story,"1. Card: large readable text (bodyLg), dark card surface
+2. Paragraph 1: what we observed (signal evidence)
+3. Paragraph 2: why it likely happens (root cause mechanism)
+4. Paragraph 3: what this means for you (actionable frame)
+5. Footer: confidence level + observation count","- Narrative from PsychologistAgent hypothesis field
+- In Phase 3: template-based narrative strings
+- In Phase 6: Claude-generated narrative (personalized)
+- Font: bodyLg, line-height 1.7 — optimized for reading
+- Read time indicator: '~45s read'",EI Scorecard / Components,"Narrative Psychology, Barrett TCE",GET /users/:id/psych,UI-P4-003,3,P1,Backlog,"narrative, psychologist, root-cause, reading","[ ] 3-paragraph structure renders
+[ ] Read time shows correctly
+[ ] Template narratives populate correctly in Phase 3
+[ ] Confidence footer renders","The narrative tone must be warm, scientific, and non-judgmental. Review every template string.",Phase 6 upgrade: replace template strings with Claude API response in the same component — no UI change needed.
+UI-P6-006,UI-Phase 6 · EI Scorecard,EI Scorecard,EI Progress Graph — 90-Day View,Screen,"As an executive user after 3 months, I want to see my overall EI trajectory so that I can present my personal development arc to my coach or board.",Given the user navigates to Score → Progress,When 90 days of scorecard data is available,Then a multi-line chart shows all 4 MSCI branch scores over 90 days with a clear upward trend annotation,"1. Multi-line chart: 4 colored lines (one per MSCI branch) over 90 days
+2. Y-axis: 0-100 EI score
+3. X-axis: weekly labels
+4. Trend annotation: overall trajectory label ('↑ EI improving — +12 pts over 90 days')
+5. Export button: 'Share progress report' → PDF (Phase 7)
+6. Milestone markers: first insight, first pattern confirmed, coaching start","- victory-native MultiLine chart
+- Data: GET /users/:id/scorecard (history param = 90d)
+- Overall score: average of 4 branches per week
+- Export: triggers PDF generation (Phase 7)
+- Milestone markers: from user profile events (onboarding date, first pattern date)",EI Scorecard / Progress,"MSCI EI Model, victory-native",GET /users/:id/scorecard,UI-P6-001,4,P2,Backlog,"progress, 90day, ei, chart, export","[ ] Multi-line chart renders all 4 branches
+[ ] 90-day X-axis labels correctly
+[ ] Trend annotation calculates correctly
+[ ] Milestone markers on correct dates
+[ ] Export button visible (PDF in Phase 7)",The 90-day progress graph is the executive's ROI proof — it must be beautiful and shareable.,
+UI-P6-007,UI-Phase 6 · EI Scorecard,EI Scorecard,Hypothesis Pending Card,Component,"As a user, I want to see when MIRR.to is forming a hypothesis about a new pattern so that I understand the system is actively learning — not just waiting.",Given PsychologistAgent has built a confirmatory nudge for an unconfirmed hypothesis,When the user views the Insights feed,"Then a distinct 'Hypothesis forming' card appears, visually differentiated from confirmed patterns","1. Card: dashed amber border (vs solid border for confirmed patterns)
+2. Label: 'Hypothesis · Awaiting confirmation'
+3. Text: 'We think your HRV drops before one-on-ones. We'll ask you next time to verify.'
+4. Tap: shows the pending nudge that will confirm it
+5. Timeline: 'Expected in ~2-3 days' based on next calendar match","- Hypothesis cards: pattern.confirmed = false + nudge.status = pending
+- Dashed border: SVG stroke-dasharray on card border
+- Tap: opens nudge detail (read-only)
+- Timeline estimate: next calendar event of same type",EI Scorecard / Components,"Confirmatory Reasoning, Bayesian Hypothesis",GET /users/:id/data,UI-P4-002,3,P2,Backlog,"hypothesis, pattern, pending, learning","[ ] Dashed border renders correctly
+[ ] 'Hypothesis' label visible
+[ ] Tap opens nudge detail
+[ ] Timeline estimate shows",This card communicates MIRR.to's intelligence — it shows the system is actively thinking.,
+UI-P6-008,UI-Phase 6 · EI Scorecard,EI Scorecard,Scorecard History — Weekly Comparison,Screen,"As a user, I want to browse past weekly scorecards so that I can trace my EI development week by week.",Given the user navigates to Score → History,When the screen loads,"Then a list of past weekly scorecards shows, each with mini radar thumbnail and top delta","1. List: past 12 weeks, newest first
+2. Each row: week label + mini radar (50×50 SVG) + top score delta chip
+3. Tap: opens full scorecard for that week
+4. 'Best week' highlighted with amber star
+5. Export: 'Download full history' → CSV (Phase 7)","- Data: GET /users/:id/scorecard (history=12w)
+- Mini radar: scaled-down version of UI-P6-002 component
+- Best week: week with highest average across 4 branches
+- Export: CSV of weekly scores per branch",EI Scorecard / History,,GET /users/:id/scorecard,UI-P6-001,3,P3,Backlog,"scorecard, history, weekly, comparison","[ ] 12 weeks render
+[ ] Mini radar renders per row
+[ ] Best week starred
+[ ] Tap opens full scorecard
+[ ] Export button visible",,Mini radar at 50×50 needs simplified SVG — hide axis labels at this size.
+UI-P7-001,UI-Phase 7 · Backoffice Dashboard,Backoffice,Backoffice Web Shell & Auth,Screen,"As a MIRR.to operator, I want a web-based backoffice so that I can manage users, review patterns, and monitor system health without accessing production infrastructure.",Given an operator navigates to backoffice.mirr.to,When they authenticate with their operator credentials,Then a web dashboard shell renders with sidebar navigation and user table,"1. Auth: email + password (operators only — no biometric)
+2. Shell: left sidebar with nav links, header with operator name + signout
+3. Nav: Users / Patterns / Agent Outputs / Settings
+4. Default view: Users table
+5. Role-based access: 'viewer' vs 'admin' operator roles","- Tech: React + Vite + TailwindCSS (different stack from mobile)
+- Auth: JWT via POST /backoffice/auth
+- Role stored in JWT claims
+- Sidebar: responsive (collapses to icon-only on narrow screens)
+- Session timeout: 8 hours inactivity",Backoffice / Shell,"React 18, Vite, TailwindCSS, shadcn/ui",POST /backoffice/auth,,5,P1,Backlog,"backoffice, web, auth, shell, operators","[ ] Auth screen renders
+[ ] Login works with operator credentials
+[ ] Shell renders with sidebar
+[ ] Role-based nav items visible per role
+[ ] Session timeout fires at 8h",Backoffice uses React + Tailwind — not React Native. Separate codebase.,Use shadcn/ui for table and form components — fast and professional looking.
+UI-P7-002,UI-Phase 7 · Backoffice Dashboard,Backoffice,User List Table,Screen,"As an operator, I want a searchable user table so that I can find specific users and assess their onboarding and engagement status.",Given the operator is on the Users page,When the table loads,"Then all users are shown with their wearable status, calibration progress, and last active date","1. Table columns: User ID, Name, Wearable, Calibration (X/7 days), Patterns detected, Last active
+2. Search: filter by name or email (client-side)
+3. Sort: click column header
+4. Row click: opens User Profile page
+5. Pagination: 25 rows per page","- Data: GET /backoffice/users
+- Client-side sort + filter (no re-fetch)
+- Table: shadcn/ui DataTable
+- Wearable status: chip (Connected / Not connected / Syncing error)
+- Calibration: progress bar (X of 7 days filled)",Backoffice / Users,"shadcn/ui DataTable, TanStack Table",GET /backoffice/users,UI-P7-001,4,P1,Backlog,"backoffice, users, table, search","[ ] All columns render
+[ ] Search filters correctly
+[ ] Column sort works
+[ ] Row click routes to profile
+[ ] Pagination works",Mask PII in non-admin role: show user ID and initials only for 'viewer' operators.,
+UI-P7-003,UI-Phase 7 · Backoffice Dashboard,Backoffice,User Profile Detail Page,Screen,"As an operator, I want to view a user's complete biometric and pattern profile so that I can provide support and assess product health.",Given the operator clicks a user row,When the profile page renders,"Then it shows the user's HRV baseline, pattern list, nudge history, and agent output log","1. Header: user ID + wearable type + onboarding date + last active
+2. Baseline card: HRV mean ± SD + resting HR + sleep avg
+3. Patterns table: all detected patterns with confidence + status
+4. Nudge history: last 20 nudges with responses
+5. Agent output log: last 10 DataAgent findings","- Data: GET /backoffice/users/:id + GET /backoffice/users/:id/patterns
+- Baseline from InMemoryBaselineRepository
+- Patterns table: same columns as Insights but in table format
+- Agent log: raw JSON output expandable per row",Backoffice / User Profile,,GET /backoffice/users/:id,UI-P7-002,4,P2,Backlog,"backoffice, user-profile, patterns, support","[ ] All 5 sections render
+[ ] Baseline numbers correct
+[ ] Patterns table populated
+[ ] Nudge history shows
+[ ] Agent log expandable",Agent log must be read-only — no operator can modify pattern or agent state from this view.,
+UI-P7-004,UI-Phase 7 · Backoffice Dashboard,Backoffice,Pattern Management View,Screen,"As an admin operator, I want to review, approve, flag, or suppress patterns so that we can maintain quality and prevent false-positive coaching.",Given the operator navigates to Patterns,When the pattern list loads,Then all system-detected patterns across all users are shown with quality flags and manual override controls,"1. Table: Pattern ID, User ID, Event type, Confidence, Status, Last occurrence, Actions
+2. Status: Active / Flagged / Suppressed
+3. Actions (admin only): Flag (amber) / Suppress (red) / Approve (green)
+4. Filter: by status, confidence range, event type
+5. Bulk actions: suppress all < 32% confidence","- Data: GET /backoffice/patterns
+- Flag/suppress: POST /backoffice/patterns/:id/status
+- Admin-only actions: role check on client + server
+- Suppressed patterns: excluded from user-facing output
+- Audit log: all manual overrides recorded with operator ID + timestamp",Backoffice / Patterns,,"GET /backoffice/patterns, POST /backoffice/patterns/:id/status","UI-P7-001,UI-P7-002",5,P1,Backlog,"backoffice, patterns, moderation, quality","[ ] Pattern table renders
+[ ] Admin-only actions hidden for viewer role
+[ ] Suppress action updates pattern status
+[ ] Filter works for all criteria
+[ ] Bulk suppress works",Pattern suppression is a product quality control — this is a critical operational screen.,Every manual override must be logged — this is the audit trail for any future regulatory review.
+UI-P7-005,UI-Phase 7 · Backoffice Dashboard,Backoffice,Agent Output Audit Trail,Screen,"As an operator, I want to review the full agent output for any user session so that I can debug unexpected behavior or validate coaching quality.",Given the operator navigates to Agent Outputs,When the audit trail loads,"Then a time-ordered log shows all DataAgent, PsychologistAgent, and CoachAgent outputs","1. Log table: timestamp, user ID, agent type, trigger, payload summary, urgency
+2. Row expand: shows full JSON payload
+3. Filter: by agent type, urgency, date range, user ID
+4. 'Failed' flag: rows where agent returned an error
+5. Export: JSON export of filtered results","- Data: GET /backoffice/agent-outputs (paginated, 50/page)
+- JSON viewer: syntax-highlighted expandable panel
+- Failed flag: from InMemoryAgentOutputRepository error field
+- Date range: custom date picker (shadcn/ui DateRangePicker)
+- JSON export: client-side Blob download",Backoffice / Audit,"shadcn/ui, JSON Syntax Highlight",GET /backoffice/agent-outputs,UI-P7-001,4,P2,Backlog,"backoffice, audit, agent-outputs, debug","[ ] Log table renders with pagination
+[ ] Row expand shows JSON
+[ ] Filter works for all fields
+[ ] Failed rows flagged
+[ ] JSON export downloads",This screen is essential for launch debugging — prioritize it during Phase 7 testing.,
+UI-P7-006,UI-Phase 7 · Backoffice Dashboard,Backoffice,Cohort Aggregate Dashboard,Screen,"As an operator, I want anonymized aggregate metrics across all users so that I can assess product health and identify systemic patterns.",Given the operator navigates to Analytics,When the cohort dashboard renders,"Then aggregate metrics show: avg HRV baseline by cohort, most common root causes, nudge response rate, and EI improvement over time","1. KPI tiles: total users, avg HRV baseline, nudge response rate, patterns confirmed rate
+2. Bar chart: most common root causes (7-node taxonomy)
+3. Line chart: avg EI score over 12 weeks (cohort trend)
+4. Table: top 5 most impactful event types across all users
+5. All data: fully anonymized — no individual attribution","- Data: GET /backoffice/analytics (aggregated server-side)
+- Charts: recharts (web, not react-native)
+- Anonymization: enforced server-side — backoffice analytics endpoint returns no PII
+- KPI tiles: auto-refresh every 5 minutes",Backoffice / Analytics,"recharts, Privacy by Design",GET /backoffice/analytics,UI-P7-001,4,P2,Backlog,"backoffice, analytics, cohort, aggregate","[ ] KPI tiles render and refresh
+[ ] Root cause bar chart correct
+[ ] EI trend line chart correct
+[ ] No user PII visible anywhere
+[ ] Top event types table populates",Build anonymization at the API level — never rely on the UI to hide PII.,
+UI-P7-007,UI-Phase 7 · Backoffice Dashboard,Backoffice,Export & Reporting,Screen,"As an operator or executive user, I want to export my data and progress report as PDF or CSV so that I can share outcomes with stakeholders.",Given the user or operator requests an export,When the export is generated,Then a branded PDF or structured CSV is available within 10 seconds,"1. Export types: 'Progress Report' (PDF — executive summary), 'Raw Data' (CSV — all signals), 'EI Scorecard' (PDF — MSCI scorecard with charts)
+2. Progress Report PDF: cover page, HRV trend chart, top 3 patterns, EI scorecard, 12-week trajectory
+3. CSV: all BiometricSignal fields, all Pattern fields
+4. 10-second generation timeout with progress spinner
+5. Download via browser (backoffice) or Files app share sheet (mobile)","- PDF generation: Puppeteer server-side (render HTML → PDF)
+- CSV: JSON → CSV transform server-side
+- Endpoint: POST /users/:id/export { type, format }
+- Signed URL returned: 15-minute expiry
+- Mobile: share sheet via expo-sharing",Backoffice & Mobile / Export,"Puppeteer, expo-sharing",POST /users/:id/export,UI-P7-001,6,P2,Backlog,"export, pdf, csv, reporting, sharing","[ ] PDF export generates in <10s
+[ ] PDF includes charts (not empty)
+[ ] CSV includes all signal fields
+[ ] Download link works
+[ ] Mobile share sheet opens",The Progress Report PDF is the executive's shareable proof of ROI — branding must be excellent.,Puppeteer on server: render a separate HTML report template — not the React Native app.
+UI-P7-008,UI-Phase 7 · Backoffice Dashboard,Backoffice,Operator Settings & API Key Management,Screen,"As an admin operator, I want to manage operator accounts and API keys so that I can control system access without modifying infrastructure.",Given the admin operator navigates to Settings,When the settings page renders,Then they can create/revoke operator accounts and manage API keys for wearable integrations,"1. Operator management: list of operators with roles + last login + Revoke button
+2. Add operator: email + role picker (viewer / admin)
+3. API key management: Oura, Garmin, Anthropic — show masked key + Rotate button
+4. System status: health check for all integrations (green/red status dots)
+5. All destructive actions require 'Type to confirm' dialog","- Operator CRUD: GET/POST/DELETE /backoffice/operators
+- API key rotation: POST /backoffice/settings/rotate-key { service }
+- System health: GET /health (existing endpoint extended)
+- 'Type to confirm' pattern: user must type operator email to revoke
+- Admin role only — viewer role sees read-only version",Backoffice / Settings,,"GET /backoffice/operators, POST /backoffice/settings/rotate-key",UI-P7-001,4,P2,Backlog,"backoffice, settings, api-keys, operators, admin","[ ] Operator list renders with roles
+[ ] Add operator form works
+[ ] API key masked by default
+[ ] Rotate key works
+[ ] Type-to-confirm dialog fires on revoke",Type-to-confirm pattern prevents accidental revocations — non-negotiable for security.,
